@@ -19,7 +19,7 @@ export default async function handler(req, res) {
       and (data->>'status' in ('draft', 'error') or (data->>'status' = 'drafting' and coalesce((data->>'lastAt')::bigint,0) < ${Date.now() - 15 * 6e4}))
       and coalesce((data->>'lastAt')::bigint,0) > ${Date.now() - 7 * 864e5} and coalesce((data->>'draftedAt')::bigint,0) < ${CUT} and coalesce((data->>'pqRedo')::bigint,0) < ${Date.now() - 5 * 6e4} order by seq desc limit 1 offset ${Number(req.query?.w || 0)}`;
     out.stage = "rows " + rows.length;
-    if (!rows.length) await putDoc("svc_meta", "pqRedo1129b", { at: Date.now() });
+    if (!rows.length && !Number(req.query?.w || 0)) await putDoc("svc_meta", "pqRedo1129b", { at: Date.now() });
     for (const { id } of rows) await putDoc("svc_questions", id, { pqRedo: Date.now() }, true);
     out.stage = "drafting";
     out.redo = await cap(Promise.all(rows.map(({ id, data: q }) => draftQuestion(id, { who: q.customer, mail: q.email, subject: q.subject, message: q.message || "", history: q.history || [] }).then(() => "ok").catch(e => String(e.message || e)))), 48000);
