@@ -101,6 +101,33 @@ export default async function handler(req, res) {
       await draftQuestion(id, { who: q.customer, mail: q.email, subject: q.subject, message: q.message || "", history: q.history || [] }).catch(() => {}); }));
     out.pqRedo1129 = rows.length;
   }
+  // Nov 29, David: "email everyone that you have an answer for". One-time: send the answers rewritten with his Nov 29 answers that
+  // Ella is sure about (known, no flags). Email only; skips anything a teammate answered, closed, or where we already wrote last.
+  if (left() > 25000 && !(await getDoc("svc_meta", "pqSend1129"))) {
+    const { loadTicket, isOp, isNoise, agentReplied } = await import("../lib/ella.js");
+    const cut = Date.parse("2026-11-29T22:02:00Z");
+    const rows = await db()`select id, data from hub.docs where coll = 'svc_questions' and not deleted and data->>'status' = 'draft' and data->>'confidence' = 'known'
+      and data->>'doneAt' is null and data->>'sentAt' is null and data->>'sendTried1129' is null and coalesce((data->>'pqRedo')::bigint,0) >= ${cut} and coalesce((data->>'draftedAt')::bigint,0) >= ${cut}
+      and coalesce((data->>'lastAt')::bigint,0) > ${Date.now() - 7 * 864e5} order by seq desc limit 4`;
+    const redoDone = await getDoc("svc_meta", "pqRedo1129");
+    if (!rows.length && redoDone && Date.now() - (redoDone.at || 0) > 5 * 6e4) await putDoc("svc_meta", "pqSend1129", { at: Date.now() });
+    let sent1129 = 0;
+    for (const { id, data: q } of rows) {
+      await putDoc("svc_questions", id, { sendTried1129: Date.now() }, true);
+      if ((q.flags || []).length || !q.draft || !q.ticketId) continue;
+      const t = q.number ? await loadTicket(q.number).catch(() => null) : null; if (!t) continue;
+      const real = (t.comments || []).filter(c => !isNoise(c)), last = real[real.length - 1];
+      if (agentReplied(t.comments)) { await putDoc("svc_questions", id, { doneAt: Date.now(), doneBy: "team (answered in Richpanel)" }, true); continue; }
+      if (!/email|gmail/i.test(String(t.via?.channel || ""))) continue;
+      if (String(t.status).toUpperCase() === "CLOSED" || (last && isOp(last))) { await putDoc("svc_questions", id, { doneAt: Date.now(), doneBy: "closed or already answered" }, true); continue; }
+      const x = await fetch(`https://api.richpanel.com/v1/tickets/${encodeURIComponent(q.ticketId)}`, { method: "PUT",
+        headers: { "content-type": "application/json", "x-richpanel-key": process.env.RICHPANEL_API_KEY || "" },
+        body: JSON.stringify({ ticket: { status: "CLOSED", comment: { body: q.draft, sender_type: "operator", public: true, author_id: process.env.RICHPANEL_AUTHOR_ID || "operator" } } }) });
+      await putDoc("svc_questions", id, x.ok ? { status: "sent", sentAt: Date.now(), sentText: q.draft, doneAt: Date.now(), doneBy: "Ella (David said send, Nov 29)" } : { sendError: `Richpanel ${x.status}` }, true);
+      if (x.ok) sent1129++;
+    }
+    out.sent1129 = sent1129;
+  }
   if (!(await getDoc("svc_meta", "catalogLinks1127"))) { await putDoc("svc_meta", "catalog", { at: 0 }, true); await putDoc("svc_meta", "catalogLinks1127", { at: Date.now() }); }
   // Catch-up after the Nov 26 AI-limit outage: emails whose read failed get sent through the webhook again (10 per run).
   if (false && !draftMinute && !(await getDoc("svc_meta", "outage1126done2"))) { // stopped Nov 26: suspected of hanging the job
