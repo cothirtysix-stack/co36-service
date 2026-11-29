@@ -335,8 +335,20 @@ function problems() {
     return { ...p, col, wh, flagged, key: "p:" + keyOf(p), cname: carrierName(p) };
   });
 }
-const RED = ["w_new", "t_stuck", "t_exc", "t_rts"];
-const urgentX = p => p.flagged && p.col !== "t_delay";
+// Every order not shipped yet (svc_fix/latest.waiting): on hold, under 24 warehouse hours, or 24h+ with no label.
+const WHY = { hold: "On hold", preorder: "Pre-order", intl: "International", usps: "Needs USPS label", address: "Address issue", stock: "Out of stock", weight: "No weight" };
+function waitingCards() {
+  const handled = new Set(cases.filter(c => c.ref).map(c => c.ref)), now = Date.now();
+  return (fix?.waiting || []).filter(w => !handled.has(w.o)).map(w => {
+    const wh = whHours(w.t, now), hold = (w.w || []).includes("hold");
+    const col = hold ? "w_hold" : wh >= 24 ? "w_pack" : "w_new";
+    const why = (w.w || []).filter(x => x !== "hold").map(x => WHY[x] || x);
+    return { type: "waiting", col, wh, flagged: col !== "w_new", key: "w:" + w.o, order: w.o, orderId: w.id, customer: w.c, email: w.e, product: w.p, ordered: w.t, since: w.t,
+      state: w.s, why, partial: !!w.pf, cname: "", what: hold ? `On hold in Shopify${why.length ? " · " + why.join(", ") : ""}` : why.length ? why.join(", ") : col === "w_pack" ? "Paid, no label yet. Should print." : "Paid, normal wait" };
+  });
+}
+const RED = ["w_pack", "t_stuck", "t_exc", "t_rts"];
+const urgentX = p => p.flagged && p.col !== "t_delay" && p.col !== "w_new";
 const lateX = p => p.col === "t_delay";
 const carrierOk = p => carrier === "All" || p.cname === carrier;
 const pass = p => carrierOk(p) && (chip === "all" || (chip === "urgent" && urgentX(p)) || (chip === "late" && lateX(p)));
@@ -345,6 +357,8 @@ const pass = p => carrierOk(p) && (chip === "all" || (chip === "urgent" && urgen
 const cards = new Map();
 function timeOf(p) {
   const now = Date.now();
+  if (p.type === "waiting") { const h = Math.floor(p.wh), d = Math.floor((now - tsOf(p.ordered)) / DAY);
+    return { text: h < 48 ? `${h}h` : `${d} days`, cls: p.col === "w_new" ? "t-grey" : d >= 7 ? "t-red" : "t-amb", title: h < 48 ? "Warehouse hours since paid" : "Days since paid" }; }
   if (p.col === "w_label") { const h = Math.floor(p.wh); return { text: `${h}h`, cls: h >= 48 ? "t-red" : h >= 24 ? "t-amb" : "t-grey", title: "Warehouse hours since the label was made" }; }
   if (p.col === "t_delay") { const e = tsOf(p.eta); const d = e ? Math.max(1, Math.round((now - e) / DAY)) : null; return { text: d ? `+${d} day${d === 1 ? "" : "s"}` : ago(p.since), cls: "t-amb", title: "Days past the carrier's date" }; }
   if (p.col === "t_stuck") { const s = tsOf(p.since); const d = s ? Math.floor((now - s) / DAY) : null; return { text: d != null ? `${d} days` : "—", cls: "t-red", title: "Days since the last carrier scan" }; }
@@ -352,6 +366,17 @@ function timeOf(p) {
   return { text: d == null ? "—" : d < 1 ? "today" : `${d} day${d === 1 ? "" : "s"}`, cls: "t-red", title: "Since the carrier reported it" };
 }
 function pillOf(p) {
+  if (p.type === "waiting") return p.why.length ? [p.why[0], /USPS|Address|stock|International/.test(p.why[0]) ? "p-red" : "p-amb"] : p.col === "w_new" ? ["On time", "p-grey"] : ["Should print", "p-amb"];
+  if (p.type === "waiting") {
+    const w = p.why || [];
+    if (w.includes("Needs USPS label")) return "Buy the USPS label in Shopify (HI, AK, PR or PO box). The warehouse can't print it.";
+    if (w.includes("Address issue")) return "Fix the address with the customer, then it prints.";
+    if (w.includes("Out of stock")) return "Sold more than we have. Tell them first and offer a swap or wait.";
+    if (w.includes("No weight")) return "Item has no weight (new colors until the PO lands). Prints once the weight is set.";
+    if (w.includes("Pre-order")) return "Pre-order. Ships when the stock lands.";
+    if (p.col === "w_hold") return "On hold. Check why in SellerCloud, release it or tell the customer.";
+    return p.col === "w_new" ? "Normal wait. Should print in the next warehouse day." : "Should print. Check it in SellerCloud and push it to print today.";
+  }
   switch (p.col) {
     case "w_label": return p.flagged ? ["No scan", "p-amb"] : ["Not late yet", "p-grey"];
     case "t_delay": return ["Late", "p-amb"];
@@ -367,15 +392,15 @@ function card(p) {
   return `<button class="kc${red ? " urg" : ""}${sel === p.key ? " sel" : ""}" data-open="${esc(p.key)}">
     <div class="kt"><b>${esc(p.customer || p.email || "Customer")}</b><span class="tp ${t.cls}" title="${esc(t.title)}">${esc(t.text)}</span></div>
     ${item ? `<span class="ki">${esc(item)}</span>` : ""}
-    <div class="kp"><span class="pp ${pl[1]}">${esc(pl[0])}</span>${p.cname ? `<span class="pp p-grey">${esc(p.cname)}</span>` : ""}</div></button>`;
+    <div class="kp"><span class="pp ${pl[1]}">${esc(pl[0])}</span>${(p.why || []).slice(1).map(x => `<span class="pp p-grey">${esc(x)}</span>`).join("")}${p.partial ? `<span class="pp p-grey">Part shipped</span>` : ""}${p.cname ? `<span class="pp p-grey">${esc(p.cname)}</span>` : ""}</div></button>`;
 }
 
 // ---------- columns ----------
 const SOON = "Coming soon: needs ShipHero. ShipHero connects this week.";
 const COLS1 = [
-  { k: "w_new", label: "Paid, not at ShipHero", dot: "#EF4444", sub: "Should reach ShipHero within 15 min", soon: SOON },
-  { k: "w_hold", label: "On hold", dot: "#F59E0B", sub: "Address, fraud check or out of stock", hold: true },
-  { k: "w_pack", label: "Packing too long", dot: "#F59E0B", sub: "Paid 24h+ ago (warehouse hours), still not packed", soon: SOON },
+  { k: "w_new", label: "Paid, not shipped yet", dot: "#9CA3AF", sub: "Under 24 warehouse hours. Normal wait", empty: "No new orders waiting." },
+  { k: "w_hold", label: "On hold", dot: "#F59E0B", sub: "On hold in Shopify. Oldest first", empty: "No holds." },
+  { k: "w_pack", label: "Not shipped 24h+", dot: "#EF4444", sub: "Paid 24+ warehouse hours ago, no label yet. Oldest first", empty: "Everything older has shipped." },
   { k: "w_label", label: "Label made, no scan", dot: "#B45309", sub: "No carrier scan 24 warehouse hours after the label", empty: "Every label scanned." }
 ];
 const COLS2 = [
@@ -420,7 +445,7 @@ function render() {
   document.querySelectorAll(".rl").forEach(e => e.textContent = RLABEL[range]);
   $("sub").textContent = `Shopify + UPS/USPS · ShipHero connects this week · every order from paid to delivered · ${new Date().toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: WAREHOUSE.tz })}`;
 
-  const all = problems(), cOk = all.filter(carrierOk), inR = cOk.filter(p => inPeriod(p.ordered));
+  const all = [...problems(), ...waitingCards()], cOk = all.filter(carrierOk), inR = cOk.filter(p => inPeriod(p.ordered));
   const cnt = (list, k) => list.filter(p => p.col === k).length;
 
   // Warehouse card: needs total order volume (ShipHero).
@@ -435,11 +460,11 @@ function render() {
     + `<div class="fnote">Open problems on orders placed ${RLABEL[range].toLowerCase()}${carrier !== "All" ? " · " + carrier : ""}. Bars compare problems to each other. Percentages, shipped, on time and lost need total shipments (ShipHero).</div>`;
 
   // KPI tiles
-  const flaggedLabel = cOk.filter(p => p.col === "w_label" && p.flagged).length, hold = fix?.onHold?.count || 0;
+  const flaggedLabel = cOk.filter(p => p.col === "w_label" && p.flagged).length, hold = fix?.waiting ? cnt(all, "w_hold") : (fix?.onHold?.count || 0), packLate = cnt(all, "w_pack");
   const road = cnt(cOk, "t_delay") + cnt(cOk, "t_stuck");
   const fixCases = cases.filter(c => c.source === "fix" && inPeriod(c.at) && c.did !== "Checked, no action needed");
   $("tiles").innerHTML = [
-    { k: "Stuck in the warehouse", v: fix ? (flaggedLabel + hold).toLocaleString() : "…", s: `${flaggedLabel.toLocaleString()} label${flaggedLabel === 1 ? "" : "s"} with no scan (24+ warehouse hours) + ${hold.toLocaleString()} on hold. "Not at ShipHero" comes with ShipHero.`, c: "var(--bad2)", b: "var(--badb)" },
+    { k: "Stuck in the warehouse", v: fix ? (flaggedLabel + hold + packLate).toLocaleString() : "…", s: `${packLate.toLocaleString()} not shipped 24h+ · ${hold.toLocaleString()} on hold · ${flaggedLabel.toLocaleString()} label${flaggedLabel === 1 ? "" : "s"} with no scan (24+ warehouse hours).`, c: "var(--bad2)", b: "var(--badb)" },
     { k: "Late or stuck on the road", v: fix ? road.toLocaleString() : "…", s: "Open now. Share of shipped needs total shipments.", c: "var(--amb2)", nd: 1 },
     { k: "Fixed before they asked", v: fixCases.length.toLocaleString(), s: `Reshipped or told first from the Service Hub, ${RLABEL[range].toLowerCase()}`, c: "var(--good2)", b: "var(--goodb)" },
     { k: "Something looks off", v: "—", s: "Shopify, ShipHero and the carrier disagree. Needs ShipHero.", c: "var(--dis)", nd: 1 }
@@ -522,19 +547,19 @@ function renderDrawer() {
   const p = cards.get(sel);
   if (!p) { closeDrawer(); return; }
   const pl = pillOf(p), red = urgentX(p), t = timeOf(p);
-  const idx = p.col === "w_label" ? 4 : 5; // label made, waiting on the first scan / on the road
-  const T = FT[p.type] || FT.late, msg = `Hi ${first(p.customer)},\n\n${T.tell(p.cname || "The carrier")}\n\nTalk soon,\nElla · CO36`;
+  const idx = p.type === "waiting" ? 1 : p.col === "w_label" ? 4 : 5; // label made, waiting on the first scan / on the road
+  const T = FT[p.type] || (p.type === "waiting" ? { label: "Not shipped yet", tell: () => `Quick heads-up: your order hasn't left our warehouse yet. We're on it and you'll have tracking shortly. Thanks for your patience.` } : FT.late), msg = `Hi ${first(p.customer)},\n\n${T.tell(p.cname || "The carrier")}\n\nTalk soon,\nElla · CO36`;
   const events = [
     p.type !== "notscanned" && p.since ? [p.what, whenStr(p.since), true] : null,
     p.firstScanAt ? [`First carrier scan${p.cname ? " · " + p.cname : ""}`, whenStr(p.firstScanAt)] : null,
     p.labelAt ? [p.type === "notscanned" ? `Label made · no carrier scan since (${Math.floor(p.wh)} warehouse hours)` : "Label made", whenStr(p.labelAt), p.type === "notscanned"] : null,
     p.ordered ? ["Paid · Shopify", whenStr(p.ordered)] : null
   ].filter(Boolean);
-  const primary = ACT[p.col] || (p.type === "attempted" ? "Email a heads-up" : "Reship express");
+  const primary = p.type === "waiting" ? "Email a heads-up" : ACT[p.col] || (p.type === "attempted" ? "Email a heads-up" : "Reship express");
   const alts = [];
   if (p.trackingUrl && /^https?:\/\//i.test(p.trackingUrl)) alts.push(`<a class="alt" href="${esc(p.trackingUrl)}" target="_blank" rel="noopener">Track</a>`);
   if (primary !== "Email a heads-up") alts.push(`<button class="alt" data-nl>Email a heads-up</button>`);
-  else if (p.col !== "w_label") alts.push(`<button class="alt" data-nl>Reship express</button>`);
+  else if (p.col !== "w_label" && p.type !== "waiting") alts.push(`<button class="alt" data-nl>Reship express</button>`);
   $("drawer").innerHTML = `<div class="ovl" id="d-ovl"></div><aside class="drw"><div class="dh"><div class="t"><div class="n"><b>${esc(p.customer || p.email || "Customer")}</b><span class="pp ${pl[1]}" style="font-size:11px;padding:3px 8px">${esc(pl[0])}</span></div>
       <span class="m">${esc([p.order, [p.cname, p.tracking].filter(Boolean).join(" ")].filter(Boolean).join(" · "))}</span></div><button class="x" id="d-x" aria-label="Close">×</button></div>
     <div class="db">
@@ -543,7 +568,7 @@ function renderDrawer() {
       <div class="plan"><i>E</i><span><b>Ella suggests:</b> ${esc(planOf(p))}</span></div>
       <div class="evs"><span class="dl" style="padding-bottom:6px">TRACKING + WAREHOUSE</span>${events.map(([tx, w, hot]) => `<div class="ev${hot ? "" : " dim"}"><i style="${hot ? "background:" + (red ? "#EF4444" : "#F59E0B") : ""}"></i><span><b>${esc(tx)}</b><small>${esc(w)}</small></span></div>`).join("")}</div>
       <div style="display:flex;flex-direction:column;gap:6px"><span class="dl">WHAT WE'D TELL THEM (DRAFT)</span><div class="dmsg">${esc(msg)}</div></div>
-      <div class="facts">${[["ITEMS", p.product], ["CARRIER", p.cname || p.carrier], ["STATUS", pl[0]], [p.col === "w_label" ? "WAREHOUSE HOURS" : "WAITING", t.text], ["ORDERED", dayStr(p.ordered)], ["CARRIER DATE", p.eta ? dayStr(p.eta) : ""], ["TRACKING", p.tracking], ["EMAIL", p.email]].map(([k, v]) => `<div><small>${esc(k)}</small><span>${esc(v || "—")}</span></div>`).join("")}</div>
+      <div class="facts">${[["ITEMS", p.product], p.type === "waiting" ? ["STATE", p.state] : ["CARRIER", p.cname || p.carrier], ["STATUS", pl[0]], [p.col === "w_label" ? "WAREHOUSE HOURS" : "WAITING", t.text], ["ORDERED", dayStr(p.ordered)], ["CARRIER DATE", p.eta ? dayStr(p.eta) : ""], ["TRACKING", p.tracking], ["EMAIL", p.email]].map(([k, v]) => `<div><small>${esc(k)}</small><span>${esc(v || "—")}</span></div>`).join("")}</div>
       <div class="dnote">Preview: actions are switched off for now. Nothing here sends an email or creates an order.</div>
     </div><div class="df">${alts.join("")}<button class="pri" data-nl>${esc(primary)}</button></div></aside>`;
   const D = $("drawer");

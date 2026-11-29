@@ -15,7 +15,7 @@ const scopeHint = (e, scope) => /access denied|ACCESS_DENIED|not approved|requir
 async function scanStart() {
   const cur = await getDoc("svc_fix", "scan");
   if (cur?.status === "running" && Date.now() - cur.startedAt < 15 * 60e3) return cur;
-  const since = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+  const since = new Date(Date.now() - 45 * 864e5).toISOString().slice(0, 10);
   const j = await shopify(`mutation($q:String!){ bulkOperationRunQuery(query:$q){ bulkOperation { id status } userErrors { message } } }`, { q: bulkQuery(since) });
   userErr("Shopify scan", j.data?.bulkOperationRunQuery?.userErrors);
   const op = j.data?.bulkOperationRunQuery?.bulkOperation; if (!op) fail("Shopify didn't start the scan: " + JSON.stringify(j.errors || j).slice(0, 200), 502);
@@ -42,7 +42,7 @@ async function scanCheck() {
   // Merged orders share one package, so keep one row per tracking number.
   const seen = new Set(), problems = [...first.problems, ...moving].sort((a, b) => Date.parse(a.since) - Date.parse(b.since))
     .filter(p => !p.tracking || (!seen.has(p.tracking) && seen.add(p.tracking)));
-  await putDoc("svc_fix", "latest", { at: now, problems, notShipped: first.notShipped, onHold: first.onHold, unchecked: Math.max(0, first.needEvents.length - check.length) });
+  await putDoc("svc_fix", "latest", { at: now, problems, notShipped: first.notShipped, onHold: first.onHold, waiting: first.waiting, unchecked: Math.max(0, first.needEvents.length - check.length) });
   const done = { ...cur, status: "done", finishedAt: now }; await putDoc("svc_fix", "scan", done); return done;
 }
 
