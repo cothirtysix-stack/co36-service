@@ -601,7 +601,7 @@ render();
 
 // Rescan when the last one is over 30 minutes old (shared, so one person's scan updates everyone).
 const latest = await db.doc("svc_fix/latest").get(), sc = await db.doc("svc_fix/scan").get();
-if (!(sc.exists && sc.data().status === "running") && (!latest.exists || Date.now() - tsOf(latest.data().at) > 30 * 6e4)) startScan();
+if (!(sc.exists && sc.data().status === "running") && (!latest.exists || !latest.data().waiting || Date.now() - tsOf(latest.data().at) > 30 * 6e4)) startScan();
 setInterval(() => { if (!document.querySelector(".cfm")) render(); }, 30000);
 })();
 </script>
