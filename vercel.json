@@ -44,6 +44,14 @@
     {
       "path": "/api/pqjob?send=1",
       "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/pqjob?w=1",
+      "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/pqjob?w=2",
+      "schedule": "* * * * *"
     }
   ]
 }
