@@ -40,6 +40,10 @@
     {
       "path": "/api/pqjob",
       "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/pqjob?send=1",
+      "schedule": "* * * * *"
     }
   ]
 }

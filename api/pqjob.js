@@ -11,23 +11,24 @@ const cap = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r("tim
 export default async function handler(req, res) {
   const t0 = Date.now(), out = {};
   await init();
-  if (!(await getDoc("svc_meta", "pqRedo1129"))) {
+  const send = req.query?.send === "1";
+  if (!send && !(await getDoc("svc_meta", "pqRedo1129"))) {
     const rows = await db()`select id, data from hub.docs where coll = 'svc_questions' and not deleted and data->>'doneAt' is null and data->>'sentAt' is null
       and (data->>'status' in ('draft', 'error') or (data->>'status' = 'drafting' and coalesce((data->>'lastAt')::bigint,0) < ${Date.now() - 15 * 6e4}))
-      and coalesce((data->>'lastAt')::bigint,0) > ${Date.now() - 7 * 864e5} and coalesce((data->>'pqRedo')::bigint,0) < ${CUT} order by seq desc limit 3`;
+      and coalesce((data->>'lastAt')::bigint,0) > ${Date.now() - 7 * 864e5} and coalesce((data->>'pqRedo')::bigint,0) < ${CUT} order by seq desc limit 2`;
     if (!rows.length) await putDoc("svc_meta", "pqRedo1129", { at: Date.now() });
     for (const { id } of rows) await putDoc("svc_questions", id, { pqRedo: Date.now() }, true);
-    out.redo = await cap(Promise.all(rows.map(({ id, data: q }) => draftQuestion(id, { who: q.customer, mail: q.email, subject: q.subject, message: q.message || "", history: q.history || [] }).then(() => "ok").catch(e => String(e.message || e)))), 40000);
+    out.redo = await cap(Promise.all(rows.map(({ id, data: q }) => draftQuestion(id, { who: q.customer, mail: q.email, subject: q.subject, message: q.message || "", history: q.history || [] }).then(() => "ok").catch(e => String(e.message || e)))), 45000);
     out.redoLeft = rows.length;
   }
-  if (Date.now() - t0 < 45000) {
+  if (send) {
     const rows = await db()`select id, data from hub.docs where coll = 'svc_questions' and not deleted and data->>'status' = 'draft' and data->>'confidence' = 'known'
       and data->>'doneAt' is null and data->>'sentAt' is null and data->>'sendTried1129' is null
       and coalesce((data->>'pqRedo')::bigint,0) >= ${CUT} and coalesce((data->>'draftedAt')::bigint,0) >= ${CUT}
       and coalesce((data->>'lastAt')::bigint,0) > ${Date.now() - 7 * 864e5} order by seq desc limit 3`;
     let sent = 0;
     for (const { id, data: q } of rows) {
-      if (Date.now() - t0 > 48000) break;
+      if (Date.now() - t0 > 40000) break;
       await putDoc("svc_questions", id, { sendTried1129: Date.now() }, true);
       if ((q.flags || []).length || !q.draft || !q.ticketId) continue;
       const t = q.number ? await cap(loadTicket(q.number).catch(() => null), 8000) : null; if (!t || t === "timeout") continue;
@@ -43,6 +44,6 @@ export default async function handler(req, res) {
     }
     out.sent = sent;
   }
-  await putDoc("svc_meta", "pqjobLast", { at: Date.now(), ms: Date.now() - t0, ...out }).catch(() => {});
+  await putDoc("svc_meta", send ? "pqjobSend" : "pqjobLast", { at: Date.now(), ms: Date.now() - t0, ...out }).catch(() => {});
   res.json({ ok: true, ...out });
 }
