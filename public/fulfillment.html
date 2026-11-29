@@ -419,6 +419,8 @@ function renderCol(c, all) {
       <div class="csoon">${!fix ? "Scanning Shopify…" : n ? `${n.toLocaleString()} order${n === 1 ? " is" : "s are"} on hold in Shopify (all carriers). The reason and customer per order come with ShipHero.` : "No holds."}</div></div>`; }
   const vis = all.filter(p => p.col === c.k && pass(p)).sort(byOld); lists[c.k] = vis;
   const n = vis.length, red = RED.includes(c.k) || (c.k === "w_label" && vis.some(p => p.flagged));
+  const wcol = ["w_new", "w_hold", "w_pack"].includes(c.k), noList = wcol && fix && !fix.waiting;
+  if (noList) return `<div class="col"><div class="chd"><i style="background:${c.dot}"></i><b>${esc(c.label)}</b><em>…</em></div><span class="csub">${esc(c.sub)}</span><div class="csoon">Loading orders from Shopify… (1–3 min)</div></div>`;
   const body = !fix ? `<div class="csoon">${scan?.status === "failed" ? "The Shopify scan failed. It retries on the next load." : "Scanning Shopify…"}</div>`
     : vis.slice(0, 6).map(card).join("") || `<div class="cempty">${esc(c.empty)}</div>`;
   return `<div class="col"><div class="chd"><i style="background:${c.dot}"></i><b>${esc(c.label)}</b><em class="${red && n ? "red" : ""}">${fix ? n.toLocaleString() : "…"}</em></div>
