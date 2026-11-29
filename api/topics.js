@@ -95,10 +95,12 @@ export default async function handler(req, res) {
     const cut = Date.parse("2026-11-29T22:02:00Z");
     const rows = await db()`select id, data from hub.docs where coll = 'svc_questions' and not deleted and data->>'doneAt' is null and data->>'sentAt' is null
       and (data->>'status' = 'draft' or (data->>'status' = 'drafting' and coalesce((data->>'lastAt')::bigint,0) < ${Date.now() - 15 * 6e4}))
-      and coalesce((data->>'lastAt')::bigint,0) > ${Date.now() - 7 * 864e5} and coalesce((data->>'pqRedo')::bigint,0) < ${cut} order by seq desc limit 3`;
+      and coalesce((data->>'lastAt')::bigint,0) > ${Date.now() - 7 * 864e5} and coalesce((data->>'pqRedo')::bigint,0) < ${cut} order by seq desc limit 2`;
     if (!rows.length) await putDoc("svc_meta", "pqRedo1129", { at: Date.now() });
-    await Promise.all(rows.map(async ({ id, data: q }) => { await putDoc("svc_questions", id, { pqRedo: Date.now() }, true);
-      await draftQuestion(id, { who: q.customer, mail: q.email, subject: q.subject, message: q.message || "", history: q.history || [] }).catch(() => {}); }));
+    const cap = ms => new Promise(r => setTimeout(r, ms));
+    await Promise.race([cap(30000), Promise.all(rows.map(async ({ id, data: q }) => { await putDoc("svc_questions", id, { pqRedo: Date.now() }, true);
+      await draftQuestion(id, { who: q.customer, mail: q.email, subject: q.subject, message: q.message || "", history: q.history || [] }).catch(() => {}); }))]);
+    await putDoc("svc_meta", "pqRedo1129run", { at: Date.now(), rows: rows.length }, true);
     out.pqRedo1129 = rows.length;
   }
   // Nov 29, David: "email everyone that you have an answer for". One-time: send the answers rewritten with his Nov 29 answers that
@@ -113,9 +115,10 @@ export default async function handler(req, res) {
     if (!rows.length && redoDone && Date.now() - (redoDone.at || 0) > 5 * 6e4) await putDoc("svc_meta", "pqSend1129", { at: Date.now() });
     let sent1129 = 0;
     for (const { id, data: q } of rows) {
+      if (left() < 12000) break;
       await putDoc("svc_questions", id, { sendTried1129: Date.now() }, true);
       if ((q.flags || []).length || !q.draft || !q.ticketId) continue;
-      const t = q.number ? await loadTicket(q.number).catch(() => null) : null; if (!t) continue;
+      const t = q.number ? await Promise.race([loadTicket(q.number).catch(() => null), new Promise(r => setTimeout(() => r(null), 8000))]) : null; if (!t) continue;
       const real = (t.comments || []).filter(c => !isNoise(c)), last = real[real.length - 1];
       if (agentReplied(t.comments)) { await putDoc("svc_questions", id, { doneAt: Date.now(), doneBy: "team (answered in Richpanel)" }, true); continue; }
       if (!/email|gmail/i.test(String(t.via?.channel || ""))) continue;
