@@ -14,12 +14,10 @@ export default async function handler(req, res) {
   if (!(await getDoc("svc_meta", "pqRedo1129"))) {
     const rows = await db()`select id, data from hub.docs where coll = 'svc_questions' and not deleted and data->>'doneAt' is null and data->>'sentAt' is null
       and (data->>'status' in ('draft', 'error') or (data->>'status' = 'drafting' and coalesce((data->>'lastAt')::bigint,0) < ${Date.now() - 15 * 6e4}))
-      and coalesce((data->>'lastAt')::bigint,0) > ${Date.now() - 7 * 864e5} and coalesce((data->>'pqRedo')::bigint,0) < ${CUT} order by seq desc limit 1`;
+      and coalesce((data->>'lastAt')::bigint,0) > ${Date.now() - 7 * 864e5} and coalesce((data->>'pqRedo')::bigint,0) < ${CUT} order by seq desc limit 3`;
     if (!rows.length) await putDoc("svc_meta", "pqRedo1129", { at: Date.now() });
-    for (const { id, data: q } of rows) {
-      await putDoc("svc_questions", id, { pqRedo: Date.now() }, true);
-      out.redo = await cap(draftQuestion(id, { who: q.customer, mail: q.email, subject: q.subject, message: q.message || "", history: q.history || [] }).then(() => "ok").catch(e => String(e.message || e)), 40000);
-    }
+    for (const { id } of rows) await putDoc("svc_questions", id, { pqRedo: Date.now() }, true);
+    out.redo = await cap(Promise.all(rows.map(({ id, data: q }) => draftQuestion(id, { who: q.customer, mail: q.email, subject: q.subject, message: q.message || "", history: q.history || [] }).then(() => "ok").catch(e => String(e.message || e)))), 40000);
     out.redoLeft = rows.length;
   }
   if (Date.now() - t0 < 45000) {
