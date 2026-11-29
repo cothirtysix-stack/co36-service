@@ -79,7 +79,7 @@ export default async function handler(req, res) {
   }
   // Nov 26: Ella learned fabric, care, size charts, tall, new colors and packs. Waiting product questions from the last 7 days get a fresh
   // draft (3 per run, loading minutes). Drafts only, nothing is sent.
-  if (!draftMinute && left() > 45000 && !(await getDoc("svc_meta", "pqRedo1126c"))) {
+  if (false && !draftMinute && left() > 45000 && !(await getDoc("svc_meta", "pqRedo1126c"))) { // off Nov 29: never finished, replaced by pqRedo1129
     const { draftQuestion } = await import("../lib/questions.js");
     const rows = await db()`select id, data from hub.docs where coll = 'svc_questions' and not deleted and data->>'status' = 'draft' and data->>'doneAt' is null and data->>'sentAt' is null
       and coalesce((data->>'lastAt')::bigint,0) > ${Date.now() - 7 * 864e5} and coalesce((data->>'draftedAt')::bigint,0) < ${Date.parse("2026-11-27T03:45:00Z")} and coalesce((data->>'pqRedo')::bigint,0) < ${Date.parse("2026-11-27T03:45:00Z")} order by seq desc limit 2`;
