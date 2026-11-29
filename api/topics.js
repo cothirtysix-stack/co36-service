@@ -88,6 +88,19 @@ export default async function handler(req, res) {
       await draftQuestion(id, { who: q.customer, mail: q.email, subject: q.subject, message: q.message || "", history: q.history || [] }).catch(() => {}); }));
     out.pqRedo = rows.length;
   }
+  // Nov 29: David answered 9 open product questions (restock = Notify me, mix in Build Your Bundle, 3XL, long sleeve, size chart, no codes...).
+  // Rewrite every open product question from the last 7 days once with the new answers, incl. ones stuck "drafting" 15+ min. Nothing is sent.
+  if (!draftMinute && left() > 45000 && !(await getDoc("svc_meta", "pqRedo1129"))) {
+    const { draftQuestion } = await import("../lib/questions.js");
+    const cut = Date.parse("2026-11-29T22:02:00Z");
+    const rows = await db()`select id, data from hub.docs where coll = 'svc_questions' and not deleted and data->>'doneAt' is null and data->>'sentAt' is null
+      and (data->>'status' = 'draft' or (data->>'status' = 'drafting' and coalesce((data->>'lastAt')::bigint,0) < ${Date.now() - 15 * 6e4}))
+      and coalesce((data->>'lastAt')::bigint,0) > ${Date.now() - 7 * 864e5} and coalesce((data->>'pqRedo')::bigint,0) < ${cut} order by seq desc limit 3`;
+    if (!rows.length) await putDoc("svc_meta", "pqRedo1129", { at: Date.now() });
+    await Promise.all(rows.map(async ({ id, data: q }) => { await putDoc("svc_questions", id, { pqRedo: Date.now() }, true);
+      await draftQuestion(id, { who: q.customer, mail: q.email, subject: q.subject, message: q.message || "", history: q.history || [] }).catch(() => {}); }));
+    out.pqRedo1129 = rows.length;
+  }
   if (!(await getDoc("svc_meta", "catalogLinks1127"))) { await putDoc("svc_meta", "catalog", { at: 0 }, true); await putDoc("svc_meta", "catalogLinks1127", { at: Date.now() }); }
   // Catch-up after the Nov 26 AI-limit outage: emails whose read failed get sent through the webhook again (10 per run).
   if (false && !draftMinute && !(await getDoc("svc_meta", "outage1126done2"))) { // stopped Nov 26: suspected of hanging the job
