@@ -43,7 +43,8 @@ export default async function handler(req, res) {
     return { ok: true, received: meta[0]?.data || null, kept: r.n, lastAt: r.last ? new Date(Number(r.last)).toISOString() : null }; });
   const scan = await run(async () => { const rows = await db()`select id, data from hub.docs where coll = 'svc_fix' and not deleted`;
     const by = Object.fromEntries(rows.map(r => [r.id, r.data]));
-    return { ok: true, scan: by.scan || null, latest: by.latest ? { at: by.latest.at, problems: by.latest.problems?.length, notShipped: by.latest.notShipped?.count } : null }; });
+    return { ok: true, scan: by.scan || null, latest: by.latest ? { at: by.latest.at, problems: by.latest.problems?.length, notShipped: by.latest.notShipped?.count, waiting: (() => { const w = by.latest.waiting; if (!w) return null; const c = {}; let hold = 0;
+      for (const x of w) { (x.w || []).forEach(k => c[k] = (c[k] || 0) + 1); if ((x.w || []).includes("hold")) hold++; } return { total: w.length, hold, why: c, oldest: w[0]?.t || null }; })() } : null }; });
   const returns_lane = await run(async () => { const rows = await db()`select data->>'status' as st, count(*)::int as n, max((data->>'receivedAt')::bigint) as last from hub.docs where coll = 'svc_returns' and not deleted group by 1`;
     const [nt] = await db()`select count(*) filter (where data->>'notedAt' is not null and data->>'noteError' is null)::int as noted, count(*) filter (where data->>'noteError' is not null)::int as failed, max(data->>'noteError') as err,
       count(*) filter (where data->>'number' is not null)::int as withNumber from hub.docs where coll = 'svc_returns' and not deleted`;
