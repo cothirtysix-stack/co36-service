@@ -2,6 +2,7 @@
 import { draftTopic } from "../lib/topics.js";
 import { wrap, putDoc, getDoc, db, init } from "../lib/server.js";
 import { shopify, need } from "../lib/shopify.js";
+import { recordDay } from "../lib/warehouseDays.js";
 import { bulkQuery, parseBulk, classify, eventsQuery, classifyMoving } from "../lib/fix.js";
 import { draftFor, loadTicket, isOp } from "../lib/ella.js";
 import { draftQuestion } from "../lib/questions.js";
@@ -12,7 +13,7 @@ const userErr = (label, errs) => { if (errs?.length) fail(`${label}: ${errs.map(
 const scopeHint = (e, scope) => /access denied|ACCESS_DENIED|not approved|required access/i.test(String(e?.message || e))
   ? fail(`Shopify needs the "${scope}" permission for this. Add it to the CO36 HQ app in Shopify, then try again.`, 403) : e;
 
-async function scanStart() {
+export async function scanStart() {
   const cur = await getDoc("svc_fix", "scan");
   if (cur?.status === "running" && Date.now() - cur.startedAt < 15 * 60e3) return cur;
   const since = new Date(Date.now() - 45 * 864e5).toISOString().slice(0, 10);
@@ -23,7 +24,7 @@ async function scanStart() {
   await putDoc("svc_fix", "scan", scan); return scan;
 }
 
-async function scanCheck() {
+export async function scanCheck() {
   const cur = await getDoc("svc_fix", "scan"); if (!cur?.id) return { status: "idle" };
   if (cur.status !== "running") return cur;
   const j = await shopify(`query($id:ID!){ node(id:$id){ ... on BulkOperation { status url errorCode objectCount } } }`, { id: cur.id });
@@ -43,7 +44,8 @@ async function scanCheck() {
   const seen = new Set(), problems = [...first.problems, ...moving].sort((a, b) => Date.parse(a.since) - Date.parse(b.since))
     .filter(p => !p.tracking || (!seen.has(p.tracking) && seen.add(p.tracking)));
   await putDoc("svc_fix", "latest", { at: now, problems, notShipped: first.notShipped, onHold: first.onHold, waiting: first.waiting, unchecked: Math.max(0, first.needEvents.length - check.length) });
-  const done = { ...cur, status: "done", finishedAt: now }; await putDoc("svc_fix", "scan", done); return done;
+  const done = { ...cur, status: "done", finishedAt: now }; await putDoc("svc_fix", "scan", done);
+  await recordDay(await getDoc("svc_fix", "latest")).catch(() => null); return done;
 }
 
 // Reply in the customer's Richpanel thread (an email reply to them).

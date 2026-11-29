@@ -32,6 +32,10 @@
     {
       "path": "/api/redraft",
       "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/warehouse",
+      "schedule": "*/2 * * * *"
     }
   ]
 }
