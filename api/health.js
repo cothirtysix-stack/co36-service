@@ -153,6 +153,8 @@ export default async function handler(req, res) {
       who[name] = (who[name] || 0) + 1; }));
     return { tickets: rows.length, who };
   })().catch(e => ({ error: String(e.message || e).slice(0, 120) })) : undefined;
+  // ?backlog=N → unshipped orders older than N days sorted by why they didn't print (order numbers + reasons only).
+  const backlogRes = req.query?.backlog ? await (async () => { const { backlog } = await import("../lib/backlog.js"); return await backlog({ olderThanDays: Math.max(1, +req.query.backlog || 3), deadline: Date.now() + 48000 }); })().catch(e => ({ error: String(e.message || e).slice(0, 150) })) : undefined;
   // ?month=2026-11 → customer emails by reason in a month (counts only, from the Inbox stats).
   const month = req.query?.month && /^\d{4}-\d{2}$/.test(req.query.month) ? await run(async () => { await init();
     return await db()`select data->>'t' t, count(*)::int n, min(data->>'d') first, max(data->>'d') last from hub.docs where coll = 'svc_tstat' and not deleted
@@ -237,5 +239,5 @@ export default async function handler(req, res) {
     return await db()`select left(data->>'exchangeError', 110) why, count(*)::int n, max(id) eg from hub.docs where coll = 'svc_returns' and not deleted and data->>'exchangeError' is not null
       and coalesce((data->>'exchangeTriedAt')::bigint,0) > ${Date.now() - 14 * 864e5} group by 1 order by 2 desc limit 12`; }) : undefined;
   const meta = req.query?.meta && ["redraftStage", "redraftLast", "michelleShopping1126", "colorVotes"].includes(req.query.meta) ? await getDoc("svc_meta", req.query.meta).catch(() => null) : undefined;
-  res.json({ teamwho, teamfirst, pqthemes, pq, month, lessons, bigModel, pgset, meta, exfail, stockq, outage, waiting, safe, saves, pg, model, topics, refunds, happyList, happyRecheck, watchdog: watch ? { at: watch.at, problems: (watch.problems || []).map(p => p.key), lastEmail: watch.lastEmail } : null, reader, conv, returnsProbe, returnsSchema, ellaLookup: lookup, autopilot: ap, afterqc, returns_lane, scan, inbox, supabase, shopify: shop, richpanel, returns, claude: { ok: !!process.env.ANTHROPIC_API_KEY }, inboundKey: { ok: !!process.env.SERVICE_INBOUND_KEY } });
+  res.json({ backlog: backlogRes, teamwho, teamfirst, pqthemes, pq, month, lessons, bigModel, pgset, meta, exfail, stockq, outage, waiting, safe, saves, pg, model, topics, refunds, happyList, happyRecheck, watchdog: watch ? { at: watch.at, problems: (watch.problems || []).map(p => p.key), lastEmail: watch.lastEmail } : null, reader, conv, returnsProbe, returnsSchema, ellaLookup: lookup, autopilot: ap, afterqc, returns_lane, scan, inbox, supabase, shopify: shop, richpanel, returns, claude: { ok: !!process.env.ANTHROPIC_API_KEY }, inboundKey: { ok: !!process.env.SERVICE_INBOUND_KEY } });
 }
