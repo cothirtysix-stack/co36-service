@@ -90,12 +90,15 @@ export default async function handler(req, res) {
   }
   // Nov 29: David answered 9 open product questions (restock = Notify me, mix in Build Your Bundle, 3XL, long sleeve, size chart, no codes...).
   // Rewrite every open product question from the last 7 days once with the new answers, incl. ones stuck "drafting" 15+ min. Nothing is sent.
-  if (!draftMinute && left() > 45000 && !(await getDoc("svc_meta", "pqRedo1129"))) {
+  if (!draftMinute) await putDoc("svc_meta", "topicsStage", { at: Date.now(), s: "before-redo", left: left() }).catch(() => {});
+  if (!draftMinute && left() > 40000 && !(await getDoc("svc_meta", "pqRedo1129"))) {
+    await putDoc("svc_meta", "topicsStage", { at: Date.now(), s: "redo-in", left: left() }).catch(() => {});
     const { draftQuestion } = await import("../lib/questions.js");
     const cut = Date.parse("2026-11-29T22:02:00Z");
     const rows = await db()`select id, data from hub.docs where coll = 'svc_questions' and not deleted and data->>'doneAt' is null and data->>'sentAt' is null
       and (data->>'status' = 'draft' or (data->>'status' = 'drafting' and coalesce((data->>'lastAt')::bigint,0) < ${Date.now() - 15 * 6e4}))
       and coalesce((data->>'lastAt')::bigint,0) > ${Date.now() - 7 * 864e5} and coalesce((data->>'pqRedo')::bigint,0) < ${cut} order by seq desc limit 2`;
+    await putDoc("svc_meta", "topicsStage", { at: Date.now(), s: "redo-rows", n: rows.length, left: left() }).catch(() => {});
     if (!rows.length) await putDoc("svc_meta", "pqRedo1129", { at: Date.now() });
     const cap = ms => new Promise(r => setTimeout(r, ms));
     await Promise.race([cap(30000), Promise.all(rows.map(async ({ id, data: q }) => { await putDoc("svc_questions", id, { pqRedo: Date.now() }, true);
