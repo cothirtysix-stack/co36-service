@@ -12,7 +12,7 @@ export default async function handler(req, res) {
   const latest = await getDoc("svc_fix", "latest");
   const todo = (latest?.problems || []).filter(p => p.tracking && /^1Z/i.test(p.tracking) && ["notscanned", "stuck", "late"].includes(p.type));
   const state = (await getDoc("svc_meta", "upsCheck")) || { done: {} }, done = state.done || {};
-  const next = todo.filter(p => !done[p.tracking] || (!done[p.tracking].delivered && Date.now() - done[p.tracking].at > 20 * 3600e3)).slice(0, 40);
+  const next = todo.filter(p => !done[p.tracking] || (!done[p.tracking].delivered && Date.now() - done[p.tracking].at > 20 * 3600e3)).slice(0, 160);
   let delivered = 0, errors = 0;
   for (let i = 0; i < next.length && Date.now() - t0 < 40000; i += 8) {
     await Promise.all(next.slice(i, i + 8).map(async p => {
