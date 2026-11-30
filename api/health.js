@@ -85,7 +85,7 @@ export default async function handler(req, res) {
       from hub.docs where coll = 'svc_returns' and not deleted and data->>'status' = 'draft'
       and coalesce((data->>'lastAt')::bigint, (data->>'receivedAt')::bigint, 0) >= ${Date.parse(AUTOPILOT.since || 0) || 0} and data->>'handedAt' is null and data->>'sarahAt' is null
       and (data->>'intent' in ('return', 'exchange') or id like 'qc-%') and coalesce(data->>'redo5', '') = '' and data->>'releasedAt' is null
-      and coalesce(data->>'draft', '') <> ''
+      and coalesce(data->>'draft', '') <> '' and coalesce(data->>'channel', '') !~* '(comment|facebook|instagram|social)'
       and not (id like 'qc-%' and (data->>'refundNotifiedAt' is not null
         or ${Date.now()} - coalesce(nullif((data->>'draftedAt')::bigint, 0), (data->>'lastAt')::bigint, 0) > ${12 * 3600e3}))) q
       where rn <= 80 or id = any(${stuck.map(x => 'n' + x.no)}) order by rn`;

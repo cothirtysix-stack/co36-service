@@ -138,7 +138,7 @@ export default async function handler(req, res) {
     and (data->>'intent' in ('return', 'exchange') or id like 'qc-%') and coalesce(data->>'redo5', '') = '' and data->>'releasedAt' is null
     -- Nov 30: 66 old after-scan follow-ups (always held below: older than 12h or refund already handed over) filled the first 80
     -- slots, so clean replies like #55872 sat 22h. Leave out rows the loop below would hold anyway.
-    and coalesce(data->>'draft', '') <> ''
+    and coalesce(data->>'draft', '') <> '' and coalesce(data->>'channel', '') !~* '(comment|facebook|instagram|social)'
     and not (id like 'qc-%' and (data->>'refundNotifiedAt' is not null
       or ${Date.now()} - coalesce(nullif((data->>'draftedAt')::bigint, 0), (data->>'lastAt')::bigint, 0) > ${12 * 3600e3}))
     order by (id like 'qc-%') desc, seq desc limit 80`;
