@@ -52,6 +52,10 @@
     {
       "path": "/api/pqjob?w=2",
       "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/upscheck",
+      "schedule": "*/2 * * * *"
     }
   ]
 }
