@@ -80,7 +80,15 @@ export default async function handler(req, res) {
         count(*) filter (where r.data->>'sarahAt' is not null)::int as team_answered
       from hub.docs s left join hub.docs r on r.coll = 'svc_returns' and r.id = s.id and not r.deleted
       where s.coll = 'svc_seen' and not s.deleted and s.data->>'checkedYes' = 'true' and s.seq > 0`;
-    return { ok: true, coverage: cov[0], why, stuck, exchanges, perDay, notes: nt, byStatus: Object.fromEntries(rows.map(r => [r.st, r.n])), lastAt: rows.reduce((m, r) => Math.max(m, Number(r.last) || 0), 0) || null }; });
+    // The sender's own list (same filter as api/cron.js, which reads only the first 80): how long it is, where each stuck one sits.
+    const queue = await db()`select substr(id, 2) as no, rn::int, (data->>'autoError') as auto_err, data->'flags' as flags, data->>'intent' as intent from (select id, data, row_number() over (order by (id like 'qc-%') desc, seq desc) as rn
+      from hub.docs where coll = 'svc_returns' and not deleted and data->>'status' = 'draft'
+      and coalesce((data->>'lastAt')::bigint, (data->>'receivedAt')::bigint, 0) >= ${Date.parse(AUTOPILOT.since || 0) || 0} and data->>'handedAt' is null and data->>'sarahAt' is null
+      and (data->>'intent' in ('return', 'exchange') or id like 'qc-%') and coalesce(data->>'redo5', '') = '' and data->>'releasedAt' is null) q
+      where rn <= 80 or id = any(${stuck.map(x => 'n' + x.no)}) order by rn`;
+    const sendQueue = { inFirst80: queue.filter(x => x.rn <= 80).length, stuckAt: queue.filter(x => stuck.some(s => s.no === x.no)).map(x => ({ no: x.no, rn: x.rn })),
+      first80: queue.filter(x => x.rn <= 80).map(x => `${x.no}${x.auto_err ? ' ERR:' + x.auto_err : ''}${(x.flags || []).length ? ' [' + x.flags.join(',') + ']' : ''}`) };
+    return { ok: true, sendQueue, coverage: cov[0], why, stuck, exchanges, perDay, notes: nt, byStatus: Object.fromEntries(rows.map(r => [r.st, r.n])), lastAt: rows.reduce((m, r) => Math.max(m, Number(r.last) || 0), 0) || null }; });
   const afterqc = await run(async () => { const [r] = await db()`select data from hub.docs where coll = 'svc_meta' and id = 'afterqc'`;
     const [n] = await db()`select count(*)::int as c from hub.docs where coll = 'svc_returns' and id like 'qc-%' and not deleted`; const k = await db()`select data->>'kind' as kind, data->>'status' as status, (data->>'ticketId' is not null) as thread, (data->>'refundNotifiedAt' is not null) as told, coalesce(data->>'refundNoted', '') as noted, count(*)::int as c from hub.docs where coll = 'svc_returns' and id like 'qc-%' and not deleted group by 1,2,3,4,5`;
     const [q] = await db()`select data from hub.docs where coll = 'svc_meta' and id = 'qcscan'`; const [e4] = await db()`select data from hub.docs where coll = 'svc_meta' and id = 'inbound400'`;
