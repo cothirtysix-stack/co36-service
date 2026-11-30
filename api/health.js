@@ -84,7 +84,10 @@ export default async function handler(req, res) {
     const queue = await db()`select substr(id, 2) as no, rn::int, (data->>'autoError') as auto_err, data->'flags' as flags, data->>'intent' as intent from (select id, data, row_number() over (order by (id like 'qc-%') desc, seq desc) as rn
       from hub.docs where coll = 'svc_returns' and not deleted and data->>'status' = 'draft'
       and coalesce((data->>'lastAt')::bigint, (data->>'receivedAt')::bigint, 0) >= ${Date.parse(AUTOPILOT.since || 0) || 0} and data->>'handedAt' is null and data->>'sarahAt' is null
-      and (data->>'intent' in ('return', 'exchange') or id like 'qc-%') and coalesce(data->>'redo5', '') = '' and data->>'releasedAt' is null) q
+      and (data->>'intent' in ('return', 'exchange') or id like 'qc-%') and coalesce(data->>'redo5', '') = '' and data->>'releasedAt' is null
+      and coalesce(data->>'draft', '') <> ''
+      and not (id like 'qc-%' and (data->>'refundNotifiedAt' is not null
+        or ${Date.now()} - coalesce(nullif((data->>'draftedAt')::bigint, 0), (data->>'lastAt')::bigint, 0) > ${12 * 3600e3}))) q
       where rn <= 80 or id = any(${stuck.map(x => 'n' + x.no)}) order by rn`;
     const sendQueue = { inFirst80: queue.filter(x => x.rn <= 80).length, stuckAt: queue.filter(x => stuck.some(s => s.no === x.no)).map(x => ({ no: x.no, rn: x.rn })),
       first80: queue.filter(x => x.rn <= 80).map(x => `${x.no}${x.auto_err ? ' ERR:' + x.auto_err : ''}${(x.flags || []).length ? ' [' + x.flags.join(',') + ']' : ''}`) };
