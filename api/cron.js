@@ -296,11 +296,13 @@ export default async function handler(req, res) {
   // forever (#47692, #47947 waited 13–22h). Write those once more here; the normal send checks (team answered, email only,
   // closed) still apply before anything goes out.
   const half = await db()`select id, data from hub.docs where coll = 'svc_returns' and not deleted and id like 'n%' and data->>'status' = 'drafting'
-    and data->>'draftRetryAt' is null and data->>'handedAt' is null and data->>'sarahAt' is null
+    -- Dec 3: one retry wasn't enough (#58935 sat 6h "drafting" after its single retry failed): up to 3 tries, 30 min apart.
+    and coalesce((data->>'draftRetries')::int, 0) < 3 and coalesce((data->>'draftRetryAt')::bigint, 0) < ${Date.now() - 30 * 60e3}
+    and data->>'handedAt' is null and data->>'sarahAt' is null
     and coalesce((data->>'lastAt')::bigint, (data->>'receivedAt')::bigint, 0) between ${Math.max(since, Date.now() - 72 * 3600e3)} and ${Date.now() - 15 * 60e3} limit 1`;
   for (const { id, data: r } of half) {
-    await putDoc("svc_returns", id, { draftRetryAt: Date.now() }, true);
-    const t = r.number ? await loadTicket(r.number) : null; if (!t) continue;
+    await putDoc("svc_returns", id, { draftRetryAt: Date.now(), draftRetries: (Number(r.draftRetries) || 0) + 1 }, true);
+    const t = r.number ? await loadTicket(r.number).catch(() => null) : null; if (!t) continue;
     const comments = (t.comments || []).filter(c => !isNoise(c)), cust = comments.filter(c => !isOp(c)).pop();
     await draftFor(id, { who: r.customer, mail: r.email, subject: r.subject, message: String(cust?.plain_body || cust?.body || r.message || ""), comments });
   }
