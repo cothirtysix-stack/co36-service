@@ -167,6 +167,18 @@ export default async function handler(req, res) {
     if (stale) {
       await putDoc("svc_returns", id, { sarahAt: Date.now(), autoSkipped: "someone already replied or it was closed" }, true); continue;
     }
+    // SWAP-FIRST LOCK (David, Dec 6: "DO NOT SEND THE LABEL OR LINK UNTIL THEY REPLY"): a return reply may carry the
+    // return portal link only if CO36 already offered a swap earlier in this thread. Otherwise it's sent back to Ella
+    // to rewrite as the swap offer. Exchanges the customer said yes to (r.exchange) are allowed through.
+    if (r.intent !== "after_qc" && !r.exchange && /return\.richpanel\.com|\{\{LABEL_LINK\}\}/i.test(r.draft || "")) {
+      const offered = real.some(c => isOp(c) && /size up|size down|try a (different|new)|would you be willing|swap|exchange|logistics/i.test(String(c.plain_body || c.body || "")));
+      if (!offered) {
+        const hits = (+r.swapLockHits || 0) + 1; // rewrite up to twice; after that a person writes it (never silently stuck)
+        await putDoc("svc_returns", id, hits <= 2 ? { status: "error", error: "swap-first lock: link before offer", swapLockAt: Date.now(), swapLockHits: hits, retry2At: null, handedAt: null }
+          : { swapLockAt: Date.now(), swapLockHits: hits, flags: [...new Set([...(r.flags || []), "needs_human"])] }, true);
+        held.push(id); continue;
+      }
+    }
     // Exchanges: Ella sets it up in the returns portal (like the team), then the reply carries the label link.
     let body = r.draft;
     if (r.exchange || /\{\{LABEL_LINK\}\}/.test(body)) {
@@ -275,7 +287,8 @@ export default async function handler(req, res) {
     // Try again in 20 minutes, at most 3 more times. Only real, existing ticket numbers are looked up.
     if (!t) { const f = (+r.loadFails || 0) + 1; if (r.number && f <= 3) await putDoc("svc_returns", id, { retry2At: null, loadFails: f, retryNotBefore: Date.now() + 20 * 60e3 }, true); continue; }
     const comments = (t.comments || []).filter(c => !isNoise(c)), cust = comments.filter(c => !isOp(c)).pop();
-    await draftFor(id, { who: r.customer, mail: r.email, subject: r.subject, message: String(cust?.plain_body || cust?.body || r.message || ""), comments, tries: 1 });
+    const lockNote = /swap-first lock/.test(String(r.error || "")) ? "Your last draft put the return link in before offering a swap. Rewrite it: apologize sincerely if they have asked before, then ONLY the swap offer (\"Would you be willing to try a size up? I'll take care of all the logistics.\"). NO return link, NO label, NO return steps in this reply." : "";
+    await draftFor(id, { who: r.customer, mail: r.email, subject: r.subject, message: String(cust?.plain_body || cust?.body || r.message || ""), comments, tries: 1, note: lockNote });
     // Out of Claude credit (Nov 5: monthly spend limit hit): keep it in line so it's written as soon as the limit is raised.
     const now = await getDoc("svc_returns", id); if (now?.status === "error" && /usage limit|credit balance/i.test(String(now.error || ""))) await putDoc("svc_returns", id, { retry2At: null }, true);
   }
