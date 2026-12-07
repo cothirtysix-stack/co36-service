@@ -50,6 +50,20 @@ export default async function handler(req, res) {
     await putDoc("svc_meta", "requeueHeld1126", { at: Date.now(), n: n.length });
     out.requeued = n.length;
   }
+  // Dec 6 (David: "catch up on every return, just returns"): every unsent return/exchange draft from the last 14 days with no real
+  // problem on our side goes back to Ella, so it's rewritten under the new swap-first rule (no label until they answer the offer).
+  // VIP / no-order / stock / exchange holds included; wrong/missing/damaged/never-received stay with the team. Send checks still skip
+  // anyone the team already answered.
+  if (!(await getDoc("svc_meta", "requeueSwap1206"))) {
+    const n = await db()`update hub.docs set data = data || jsonb_build_object('status', 'error', 'error', 'requeued Dec 6 swap-first', 'retry2At', null, 'handedAt', null,
+        'flags', '[]'::jsonb, 'vipOk', true, 'offerVariant', null), seq = nextval('hub.docs_seq')
+      where coll = 'svc_returns' and not deleted and id like 'n%' and data->>'status' in ('draft', 'error') and data->>'sarahAt' is null and data->>'sentAt' is null
+      and coalesce(data->>'intent', 'return') in ('return', 'exchange') and coalesce(data->>'problem', 'none') = 'none'
+      and not (coalesce(data->'flags', '[]'::jsonb) ?| array['not_received', 'wrong_item', 'damaged', 'not_ordered', 'past_window'])
+      and coalesce((data->>'lastAt')::bigint, (data->>'receivedAt')::bigint, 0) > ${Date.now() - 14 * 864e5} returning id`;
+    await putDoc("svc_meta", "requeueSwap1206", { at: Date.now(), n: n.length });
+    out.requeuedSwap = n.length;
+  }
   // Nov 26: Ella now sees the whole store's stock. Refresh the stock list now (it had hidden colors), then send the tickets held only
   // for "not sure of stock" back to her, last 14 days.
   if (!(await getDoc("svc_meta", "requeueStock1126"))) {
