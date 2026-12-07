@@ -179,6 +179,14 @@ export default async function handler(req, res) {
         held.push(id); continue;
       }
     }
+    // EXCHANGE LOCK (David, Dec 7): when the customer wants an exchange, Ella sets it up herself and sends the label —
+    // never the self-serve portal link. If the size/color isn't clear yet, she asks for it instead.
+    if (!r.exchange && (r.intent === "exchange" || r.saveClaimAt) && /return\.richpanel\.com/i.test(r.draft || "")) {
+      const hits = (+r.exchLockHits || 0) + 1;
+      await putDoc("svc_returns", id, hits <= 2 ? { status: "error", error: "exchange lock: portal link instead of setting up the exchange", exchLockAt: Date.now(), exchLockHits: hits, retry2At: null, handedAt: null }
+        : { exchLockAt: Date.now(), exchLockHits: hits, flags: [...new Set([...(r.flags || []), "needs_human"])] }, true);
+      held.push(id); continue;
+    }
     // Exchanges: Ella sets it up in the returns portal (like the team), then the reply carries the label link.
     let body = r.draft;
     if (r.exchange || /\{\{LABEL_LINK\}\}/.test(body)) {
@@ -287,7 +295,8 @@ export default async function handler(req, res) {
     // Try again in 20 minutes, at most 3 more times. Only real, existing ticket numbers are looked up.
     if (!t) { const f = (+r.loadFails || 0) + 1; if (r.number && f <= 3) await putDoc("svc_returns", id, { retry2At: null, loadFails: f, retryNotBefore: Date.now() + 20 * 60e3 }, true); continue; }
     const comments = (t.comments || []).filter(c => !isNoise(c)), cust = comments.filter(c => !isOp(c)).pop();
-    const lockNote = /swap-first lock/.test(String(r.error || "")) ? "Your last draft put the return link in before offering a swap. Rewrite it: apologize sincerely if they have asked before, then ONLY the swap offer (\"Would you be willing to try a size up? I'll take care of all the logistics.\"). NO return link, NO label, NO return steps in this reply." : "";
+    const lockNote = /exchange lock/.test(String(r.error || "")) ? "The customer wants an EXCHANGE. Do NOT send the return portal link or tell them to do it themselves. If you know exactly which size/color they want, fill in the exchange so we set it up for them and include {{LABEL_LINK}} for their prepaid label. If the size or color isn't clear, ask them which one (no link)."
+      : /swap-first lock/.test(String(r.error || "")) ? "Your last draft put the return link in before offering a swap. Rewrite it: apologize sincerely if they have asked before, then ONLY the swap offer (\"Would you be willing to try a size up? I'll take care of all the logistics.\"). NO return link, NO label, NO return steps in this reply." : "";
     await draftFor(id, { who: r.customer, mail: r.email, subject: r.subject, message: String(cust?.plain_body || cust?.body || r.message || ""), comments, tries: 1, note: lockNote });
     // Out of Claude credit (Nov 5: monthly spend limit hit): keep it in line so it's written as soon as the limit is raised.
     const now = await getDoc("svc_returns", id); if (now?.status === "error" && /usage limit|credit balance/i.test(String(now.error || ""))) await putDoc("svc_returns", id, { retry2At: null }, true);
