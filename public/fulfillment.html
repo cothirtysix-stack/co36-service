@@ -550,7 +550,7 @@ function renderDrawer() {
   if (!p) { closeDrawer(); return; }
   const pl = pillOf(p), red = urgentX(p), t = timeOf(p);
   const idx = p.type === "waiting" ? 1 : p.col === "w_label" ? 4 : 5; // label made, waiting on the first scan / on the road
-  const T = FT[p.type] || (p.type === "waiting" ? { label: "Not shipped yet", tell: () => `Quick heads-up: your order hasn't left our warehouse yet. We're on it and you'll have tracking shortly. Thanks for your patience.` } : FT.late), msg = `Hi ${first(p.customer)},\n\n${T.tell(p.cname || "The carrier")}\n\nTalk soon,\nElla · CO36`;
+  const T = FT[p.type] || (p.type === "waiting" ? { label: "Not shipped yet", tell: () => `Quick heads-up: your order hasn't left our warehouse yet. We're on it and you'll have tracking shortly. Thanks for your patience.` } : FT.late), msg = `Hi ${first(p.customer)},\n\n${T.tell(p.cname || "The carrier")}\n\nHappy Holidays,\nElla · CO36`;
   const events = [
     p.type !== "notscanned" && p.since ? [p.what, whenStr(p.since), true] : null,
     p.firstScanAt ? [`First carrier scan${p.cname ? " · " + p.cname : ""}`, whenStr(p.firstScanAt)] : null,
