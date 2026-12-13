@@ -5,6 +5,7 @@ import { loadTicket, isOp, isNoise, draftFor, agentReplied } from "../lib/ella.j
 import { pollAfterQc, notifyRefunds, scanQcThreads } from "../lib/afterqc.js";
 import { buildLessons } from "../lib/learn.js";
 import { createExchange } from "../lib/portal.js";
+import { unclaimTimedOut } from "../lib/redraft.js";
 import { watchdog } from "../lib/watchdog.js";
 import { read as readMood } from "../lib/mood.js";
 import { countSent } from "../lib/offertest.js";
@@ -283,6 +284,7 @@ export default async function handler(req, res) {
       and data->>'retry2At' is not null and data->>'sentAt' is null and data->>'sarahAt' is null and data->>'handedAt' is null returning id`;
     await putDoc("svc_meta", "unstick1119", { at: Date.now(), n: n.length });
   }
+  await unclaimTimedOut().catch(() => {}); // Dec 13: rows claimed here then cut off by the 60s limit get their retry back (max 3)
   // Drafts that errored get retried once (retry2At: Nov 4, the writer had too little room and many came back empty; retry those once more).
   const errs = await db()`select id, data from hub.docs where coll = 'svc_returns' and not deleted and id like 'n%' and data->>'status' = 'error'
     and data->>'retry2At' is null and coalesce((data->>'retryNotBefore')::bigint, 0) < ${Date.now()}
