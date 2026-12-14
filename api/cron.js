@@ -168,13 +168,14 @@ export default async function handler(req, res) {
     // Returns/exchanges are Ella's (David, Dec 14: "take back over Olivia, Lucy and Sara and own it"): a teammate who wrote
     // earlier in the thread no longer locks her out. Only a teammate answer to the customer's NEWEST message stops her.
     const custTimes = (t?.comments || []).filter(c => !isOp(c) && !isNoise(c)).map(c => Date.parse(c.created_at || c.createdAt || 0));
-    const since = r.intent === "after_qc" ? (r.qcAt || r.draftedAt || 0) : custTimes.length ? Math.max(...custTimes) : 0;
+    const since = r.intent === "after_qc" ? (r.qcAt || r.draftedAt || 0) : Math.max(custTimes.length ? Math.max(...custTimes) : 0, +r.ownAt || 0); // ownAt (Dec 14, David: "take care of all of this"): team replies before Ella took the case over don't block her
     const teamMsgs = since ? (t?.comments || []).filter(c => Date.parse(c.created_at || c.createdAt || 0) > since) : t?.comments;
     if (t && agentReplied(teamMsgs)) { await putDoc("svc_returns", id, { sarahAt: Date.now(), answeredBy: "team", autoSkipped: "an agent already wrote to this customer" }, true); continue; }
     // Email only: never post publicly on Instagram/Facebook comments (Oct 30).
     if (t && t.via?.channel && !/email|gmail/i.test(String(t.via.channel))) { await putDoc("svc_returns", id, { channel: String(t.via.channel), sarahAt: Date.now(), autoSkipped: "not email" }, true); continue; }
     if (t && /comment|facebook|instagram/i.test(String(t.channel || t.source || ""))) { await putDoc("svc_returns", id, { channel: String(t.channel || t.source), sarahAt: Date.now(), autoSkipped: "not email" }, true); continue; }
-    const stale = r.intent === "after_qc" ? !t || newer : !t || String(t.status).toUpperCase() === "CLOSED" || (last && isOp(last));
+    const ownedLast = r.ownAt && last && Date.parse(last.created_at || last.createdAt || 0) < +r.ownAt; // team wrote last, but before Ella took it over
+    const stale = r.intent === "after_qc" ? !t || newer : !t || (String(t.status).toUpperCase() === "CLOSED" && !r.ownAt) || (last && isOp(last) && !ownedLast);
     if (stale) {
       await putDoc("svc_returns", id, { sarahAt: Date.now(), autoSkipped: "someone already replied or it was closed" }, true); continue;
     }
