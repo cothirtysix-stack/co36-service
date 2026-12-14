@@ -206,6 +206,9 @@ export default async function handler(req, res) {
         await putDoc("svc_returns", id, { exchangeTriedAt: Date.now() }, true); // never twice
         ex = await createExchange({ orderNumber: r.exchange.order, zip: r.exchange.zip, swaps: r.exchange.swaps, reason: r.exchange.reason }).catch(e => ({ ok: false, why: String(e.message || e).slice(0, 200) }));
         await putDoc("svc_returns", id, ex.ok ? { exchangeMade: { returnId: ex.returnId, url: ex.statusPageUrl, items: ex.items }, ...((r.wantedRefund || r.intent === "return") && !r.savedAt ? { savedAt: Date.now(), savedVerified: "Ella created it" } : {}) } : { exchangeError: ex.why || "failed", flags: [...new Set([...(r.flags || []), "exchange_failed"])] }, true);
+        // Sold out between the draft and the send (Dec 14): don't park it for Michelle; Ella rewrites once with live stock
+        // (the sold-out rule offers the gift card +10% or another color).
+        if (!ex.ok && ex.outOfStock && !r.oosRedraft) { await putDoc("svc_returns", id, { status: "error", error: "sold out since the draft: redraft", oosRedraft: Date.now(), exchangeTriedAt: null, exchangeError: null, exchange: null, flags: (r.flags || []).filter(f => f !== "exchange_failed"), retry2At: null, handedAt: null }, true); held.push(id); continue; }
         if (!ex.ok) { held.push(id); continue; }
         ex = { returnId: ex.returnId, url: ex.statusPageUrl };
       }
