@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>CO36 Refunds</title>
+<link rel="icon" href="/apps/service.svg">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/apps/service.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#0B0B0F;--body:#3F3F4A;--muted:#6E6E7A;--dis:#B5B5BE;--line:#ECECF0;--line2:#E2E2E8;--line3:#F1F1F4;--page:#F7F7F9;--surface:#fff;--col:#EFEFF3;--soft:#FBFBFC;--seg:#ECECF0;
+--ind:#5B5BF6;--ind2:#4343D9;--indt:#EEEEFE;--indb:#DCDCFB;--good:#16A34A;--good2:#15803D;--goodt:#E8F6EE;--goodb:#BFE5CD;--goodrow:#F3FBF6;--bad:#EF4444;--bad2:#B91C1C;--badt:#FEECEC;--badb:#F8C9C9;--badsoft:#FEF5F5;--amb:#F59E0B;--amb2:#B45309;--ambt:#FEF3E2;
+--shadow:0 1px 2px rgba(11,11,15,.04),0 6px 20px rgba(11,11,15,.04)}
+@media (prefers-color-scheme:dark){:root{--ink:#F4F4F6;--body:#C9C9D2;--muted:#9A9AA6;--dis:#5C5C66;--line:#26262E;--line2:#30303A;--line3:#1E1E25;--page:#0E0E12;--surface:#16161C;--col:#1B1B22;--soft:#121217;--seg:#24242C;
+--indt:#23234A;--indb:#33335E;--goodt:#12301F;--goodb:#1E4A30;--goodrow:#10241A;--badt:#3A1616;--badb:#5A2424;--badsoft:#2A1414;--ambt:#3A2A10;--ind2:#9B9BFF;--good2:#4ADE80;--bad2:#F87171;--amb2:#FBBF24;--shadow:none}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--page);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+button{font-family:inherit;cursor:pointer}a{color:var(--ink)}
+.hdr{background:var(--surface);border-bottom:1px solid var(--line);padding:14px 24px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.tile{width:34px;height:34px;border-radius:9px;background:#0B0B0F;color:#fff;display:flex;align-items:center;justify-content:center;font:800 10px Inter}
+.ttl{display:flex;flex-direction:column}.ttl b{font:800 18px Inter;letter-spacing:-.02em}.ttl span{font:500 12px Inter;color:var(--muted)}
+.pnav{display:flex;gap:4px;background:var(--line3);padding:3px;border-radius:10px}
+.pnav a,.pnav span{height:30px;padding:0 12px;border-radius:8px;font:600 12px/30px Inter;color:var(--muted);text-decoration:none}
+.pnav span{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(11,11,15,.12)}
+.wrap{padding:24px;max-width:1300px;margin:0 auto}
+.box{background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);overflow:hidden}
+.how{padding:16px 18px;border-bottom:1px solid var(--line);font:500 13px/1.6 Inter;color:var(--body)}
+.how b{color:var(--ink)}
+.sum{padding:14px 18px;font:600 14px Inter;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.obtn{height:34px;padding:0 12px;border:1px solid var(--line2);border-radius:10px;background:var(--surface);color:var(--ink);font:600 12px Inter}
+.go{background:#16A34A;border-color:#16A34A;color:#fff}
+.scroll{overflow-x:auto;padding:0 8px 8px}
+table{width:100%;border-collapse:collapse;font:500 13px Inter}
+th{text-align:left;font:700 11px Inter;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tr.old td:first-child{color:#DC2626;font-weight:800}
+small{display:block;color:var(--muted);font:500 11px Inter;margin-top:2px}
+.pill{display:inline-block;padding:2px 8px;border-radius:99px;font:700 11px Inter}
+.full{background:#EEF2FF;color:#4338CA}.part{background:#FEF3C7;color:#92400E}
+.toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#0B0B0F;color:#fff;font:600 13px Inter;padding:12px 18px;border-radius:12px;z-index:70}
+label{font:500 12px Inter;color:var(--muted)}
+</style>
+</head>
+<body>
+<header class="hdr">
+  <div class="tile">CO36</div>
+  <div class="ttl"><b>Refunds to do</b><span>Returns back at the warehouse where the customer wants their money back</span></div>
+  <div style="flex:1"></div>
+  <nav class="pnav"><a href="/home.html">Home</a><a href="/returns.html">Returns</a><span>Refunds</span><a href="/inbox.html">Inbox</a></nav>
+</header>
+<div class="wrap"><div class="box">
+  <div class="how"><b>How it works:</b> oldest first. Open the return, refund <b>only the items listed</b> (a <b>Partial</b> order means only some items came back, so don't refund the whole order), then click <b>Refunded ✓</b> and it leaves the list. Customers Ella is still asking about a swap are not on this list yet; they show up after 4 days with no answer.</div>
+  <div class="sum"><span id="sum">Loading… (checks every return against Shopify, about 20 seconds)</span><span style="flex:1"></span><label><input type="checkbox" id="showall"> Show older orders too</label><button class="obtn" id="go">Refresh</button></div>
+  <div class="scroll"><table><thead><tr><th>Waiting</th><th>Order</th><th>Customer</th><th>Refund these items</th><th>Full / partial</th><th style="text-align:right">Amount</th><th>Return</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+</div></div>
+<script src="/shim.js"></script>
+<script>
+(async () => {
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const toast = t => { document.querySelectorAll(".toast").forEach(x => x.remove()); const d = document.createElement("div"); d.className = "toast"; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); };
+const money = n => "$" + (+n || 0).toFixed(2);
+let data = null;
+function render() {
+  if (!data) return;
+  const all = document.getElementById("showall").checked;
+  const todo = data.rows.filter(r => r.verdict === "owed" || r.verdict === "partly" || (all && r.verdict === "unchecked"));
+  const old = todo.filter(r => r.days >= 3).length;
+  document.getElementById("sum").innerHTML = `<b>${data.owed}</b> to refund · <b>${money(data.owedAmount)}</b> · <span style="color:#DC2626">${old} waiting 3+ days</span>${data.asking ? ` · <span style="color:var(--muted)">${data.asking} Ella still asking</span>` : ""}`;
+  document.getElementById("rows").innerHTML = todo.map(r => `<tr class="${r.days >= 3 ? "old" : ""}">
+    <td>${r.days === 0 ? "today" : r.days + (r.days === 1 ? " day" : " days")}</td>
+    <td>${r.shopUrl ? `<a href="${esc(r.shopUrl)}" target="_blank" rel="noopener">${esc(r.order)}</a>` : esc(r.order)}<small>${esc(r.ret)}</small></td>
+    <td>${esc(r.who)}<small>${esc(r.email)}</small></td>
+    <td>${r.back.length ? r.back.map(b => `${b.qty} × ${esc(b.name)}`).join("<br>") : "<small style='margin:0'>see the return page</small>"}</td>
+    <td>${r.verdict === "unchecked" ? "<small style='margin:0'>older order, check Shopify</small>" : r.partial ? `<span class="pill part">Partial</span><small>${r.backQty ? `${r.backQty} of ${r.bought} items back` : `part of a ${r.bought}-item order`}</small>` : `<span class="pill full">Full order</span>`}${r.verdict === "partly" ? `<small>${money(r.refunded)} already refunded</small>` : ""}</td>
+    <td style="text-align:right;font-weight:800">${money(r.amount)}</td>
+    <td>${r.page ? `<a href="${esc(r.page)}" target="_blank" rel="noopener">Open</a>` : ""}</td>
+    <td><button class="obtn go" data-tick="${esc(r.ret)}">Refunded ✓</button></td></tr>`).join("") || `<tr><td colspan="8" style="text-align:center;color:#16A34A;padding:22px">All caught up.</td></tr>`;
+}
+async function load() {
+  const b = document.getElementById("go"); b.disabled = true; b.textContent = "Checking…";
+  try { data = await api.post("service", { op: "refundsWaiting" }); render(); } catch (e) { document.getElementById("sum").textContent = "Couldn't load: " + (e.text || e.message) + " (press Refresh)"; }
+  b.disabled = false; b.textContent = "Refresh";
+}
+document.getElementById("go").onclick = load;
+document.getElementById("showall").onchange = render;
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-tick]"); if (!b) return;
+  b.disabled = true; b.textContent = "…";
+  try { await api.post("service", { op: "refundTick", ret: b.dataset.tick }); const row = data.rows.find(x => x.ret === b.dataset.tick); if (row) { if (row.verdict !== "unchecked") data.owed = Math.max(0, data.owed - 1), data.owedAmount = Math.max(0, data.owedAmount - row.amount); row.verdict = "done"; } render(); toast("Checked off"); }
+  catch (err) { toast(err.text || err.message); b.disabled = false; b.textContent = "Refunded ✓"; }
+});
+load();
+})();
+</script>
+</body>
+</html>
