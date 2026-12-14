@@ -234,7 +234,7 @@ a{color:var(--ind);text-decoration:none}a:hover{color:var(--ind2);text-decoratio
         <button class="obtn" id="rfw-go">Refresh</button></div>
       <div id="rfw-sum" class="rfw-sum">Loading…</div>
       <div class="rfw-scroll"><table class="rfw-t"><thead><tr><th>Waiting</th><th>Order</th><th>Customer</th><th>Refund these items</th><th>Full / partial</th><th style="text-align:right">Refund</th><th>Size email</th><th></th></tr></thead><tbody id="rfw-rows"></tbody></table></div>
-      <label class="rfw-done"><input type="checkbox" id="rfw-showdone"> Show ones already refunded in Shopify</label>
+      <label class="rfw-done"><input type="checkbox" id="rfw-showdone"> Show ones already refunded + older orders not checked yet</label>
     </div>
   </section>
 
@@ -810,15 +810,15 @@ function renderRfw() {
   const body = document.getElementById("rfw-rows"), sum = document.getElementById("rfw-sum"); if (!body) return;
   if (!rfwData) return;
   const showDone = document.getElementById("rfw-showdone").checked;
-  const rows = rfwData.rows.filter(r => showDone || r.verdict !== "done");
-  const old = rfwData.rows.filter(r => r.verdict !== "done" && r.days >= 3).length, part = rfwData.rows.filter(r => r.verdict !== "done" && r.partial).length;
-  sum.innerHTML = `<b>${rfwData.owed}</b> waiting · <b>${rMoney(rfwData.owedAmount)}</b> to refund · <span style="color:#DC2626">${old} waiting 3+ days</span> · ${part} partial orders`;
+  const rows = rfwData.rows.filter(r => showDone || r.verdict === "owed" || r.verdict === "partly").sort((a, b) => (a.verdict === "unchecked") - (b.verdict === "unchecked") || b.days - a.days);
+  const owedR = rfwData.rows.filter(r => r.verdict === "owed" || r.verdict === "partly"), old = owedR.filter(r => r.days >= 3).length, part = owedR.filter(r => r.partial).length;
+  sum.innerHTML = `<b>${rfwData.owed}</b> waiting · <b>${rMoney(rfwData.owedAmount)}</b> to refund · <span style="color:#DC2626">${old} waiting 3+ days</span> · ${part} partial orders${rfwData.unchecked ? ` · <span style="color:var(--muted)">${rfwData.unchecked} older orders the hub can't check in Shopify yet</span>` : ""}`;
   body.innerHTML = rows.map(r => `<tr class="${r.days >= 3 && r.verdict !== "done" ? "old" : ""}">
     <td>${r.days === 0 ? "today" : r.days + (r.days === 1 ? " day" : " days")}</td>
     <td>${r.shopUrl ? `<a href="${esc(r.shopUrl)}" target="_blank" rel="noopener">${esc(r.order)}</a>` : esc(r.order)}<small>${esc(r.ret)}</small></td>
     <td>${esc(r.who)}<small>${esc(r.email)}</small></td>
     <td>${r.back.length ? r.back.map(b => `${b.qty} × ${esc(b.name)}`).join("<br>") : "<small>items not in Shopify</small>"}</td>
-    <td>${r.verdict === "done" ? `<span class="pill dn">Refunded</span>` : r.partial ? `<span class="pill part">Partial</span><small>${r.backQty} of ${r.bought} items back</small>` : `<span class="pill full">Full order</span>`}${r.verdict === "partly" ? `<small>${rMoney(r.refunded)} already refunded</small>` : ""}</td>
+    <td>${r.verdict === "unchecked" ? `<small style="margin:0">Can't check yet (older order)</small>` : r.verdict === "done" ? `<span class="pill dn">Refunded</span>` : r.partial ? `<span class="pill part">Partial</span><small>${r.backQty} of ${r.bought} items back</small>` : `<span class="pill full">Full order</span>`}${r.verdict === "partly" ? `<small>${rMoney(r.refunded)} already refunded</small>` : ""}</td>
     <td style="text-align:right;font-weight:800">${rMoney(r.amount)}</td>
     <td><small style="margin:0">${esc(r.offer)}</small></td>
     <td>${r.page ? `<a href="${esc(r.page)}" target="_blank" rel="noopener">Return</a>` : ""}</td></tr>`).join("") || `<tr><td colspan="8" style="text-align:center;color:#16A34A;padding:18px">Nothing waiting. Every scanned refund is done.</td></tr>`;

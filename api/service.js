@@ -282,13 +282,13 @@ async function refundsWaiting() {
     const goodsValue = goods.reduce((t, l) => t + (l.quantity || 0) * (+l.originalUnitPriceSet?.shopMoney?.amount || 0), 0);
     const partial = backQty > 0 ? backQty < bought : bought > 1 && goodsValue > 0 && owe < goodsValue * 0.8;
     const offer = e.status === "sent" ? `Size email sent ${new Date(e.sentAt).toISOString().slice(5, 10)}` : e.sarahAt ? `No size email (${e.autoSkipped || "skipped"})` : e.status === "draft" ? "Size email drafted, not sent" : "No size email";
-    const verdict = refunded >= owe * 0.95 && owe > 0 ? "done" : refunded > 0 ? "partly" : "owed";
+    const verdict = !o.name ? "unchecked" : refunded >= owe * 0.95 && owe > 0 ? "done" : refunded > 0 ? "partly" : "owed"; // unchecked: the hub's Shopify key can't see orders older than 60 days
     return { order: r.orderNumber, ret: r.name, who: r.customer?.name || "", email: r.customer?.email || "", qcAt: at, days: at ? Math.floor((Date.now() - at) / 864e5) : 0,
       amount: owe, refunded, partial, back, bought, backQty, offer, verdict, page: r.statusPageUrl || "",
       shopUrl: o.legacyResourceId && store ? `https://admin.shopify.com/store/${store}/orders/${o.legacyResourceId}` : "" };
   }).sort((a, b) => b.days - a.days);
-  const owed = rows.filter(r => r.verdict !== "done");
-  return { rows, noReturnLines: noRet, shopErr, owed: owed.length, owedAmount: Math.round(owed.reduce((t, r) => t + r.amount - (r.verdict === "partly" ? r.refunded : 0), 0) * 100) / 100, at: Date.now() };
+  const owed = rows.filter(r => r.verdict === "owed" || r.verdict === "partly");
+  return { rows, noReturnLines: noRet, shopErr, unchecked: rows.filter(r => r.verdict === "unchecked").length, owed: owed.length, owedAmount: Math.round(owed.reduce((t, r) => t + r.amount - (r.verdict === "partly" ? r.refunded : 0), 0) * 100) / 100, at: Date.now() };
 }
 
 // Training page (David, Nov 15): David's note teaches Ella for every future reply; on a question it also rewrites that draft now.
