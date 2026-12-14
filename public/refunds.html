@@ -42,6 +42,10 @@ small{display:block;color:var(--muted);font:500 11px Inter;margin-top:2px}
 .full{background:#EEF2FF;color:#4338CA}.part{background:#FEF3C7;color:#92400E}
 .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#0B0B0F;color:#fff;font:600 13px Inter;padding:12px 18px;border-radius:12px;z-index:70}
 label{font:500 12px Inter;color:var(--muted)}
+tr.done td{background:#F0FDF4}tr.done td:first-child{color:#16A34A}
+.ck{display:inline-flex;align-items:center;gap:8px;font:600 13px Inter;color:var(--muted);cursor:pointer;white-space:nowrap}
+.ck input{width:20px;height:20px;accent-color:#16A34A;cursor:pointer}
+tr.done .ck{color:#16A34A}
 </style>
 </head>
 <body>
@@ -52,7 +56,7 @@ label{font:500 12px Inter;color:var(--muted)}
   <nav class="pnav"><a href="/home.html">Home</a><a href="/returns.html">Returns</a><span>Refunds</span><a href="/inbox.html">Inbox</a></nav>
 </header>
 <div class="wrap"><div class="box">
-  <div class="how"><b>How it works:</b> oldest first. Open the return, refund <b>only the items listed</b> (a <b>Partial</b> order means only some items came back, so don't refund the whole order), then click <b>Refunded ✓</b> and it leaves the list. Customers Ella is still asking about a swap are not on this list yet; they show up after 4 days with no answer.</div>
+  <div class="how"><b>How it works:</b> oldest first. Open the return, refund <b>only the items listed</b> (a <b>Partial</b> order means only some items came back, so don't refund the whole order), then tick the <b>Refunded</b> box and the row turns green. Ticked by mistake? Untick it. Green rows stay here until you refresh the page. Customers Ella is still asking about a swap are not on this list yet; they show up after 4 days with no answer.</div>
   <div class="sum"><span id="sum">Loading… (checks every return against Shopify, about 20 seconds)</span><span style="flex:1"></span><label><input type="checkbox" id="showall"> Show older orders too</label><button class="obtn" id="go">Refresh</button></div>
   <div class="scroll"><table><thead><tr><th>Waiting</th><th>Order</th><th>Customer</th><th>Refund these items</th><th>Full / partial</th><th style="text-align:right">Amount</th><th>Return</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
 </div></div>
@@ -67,10 +71,10 @@ let data = null;
 function render() {
   if (!data) return;
   const all = document.getElementById("showall").checked;
-  const todo = data.rows.filter(r => r.verdict === "owed" || r.verdict === "partly" || (all && r.verdict === "unchecked"));
+  const todo = data.rows.filter(r => r.verdict === "owed" || r.verdict === "partly" || r.ticked || (all && r.verdict === "unchecked"));
   const old = todo.filter(r => r.days >= 3).length;
   document.getElementById("sum").innerHTML = `<b>${data.owed}</b> to refund · <b>${money(data.owedAmount)}</b> · <span style="color:#DC2626">${old} waiting 3+ days</span>${data.asking ? ` · <span style="color:var(--muted)">${data.asking} Ella still asking</span>` : ""}`;
-  document.getElementById("rows").innerHTML = todo.map(r => `<tr class="${r.days >= 3 ? "old" : ""}">
+  document.getElementById("rows").innerHTML = todo.map(r => `<tr class="${r.ticked ? "done" : r.days >= 3 ? "old" : ""}">
     <td>${r.days === 0 ? "today" : r.days + (r.days === 1 ? " day" : " days")}</td>
     <td>${r.shopUrl ? `<a href="${esc(r.shopUrl)}" target="_blank" rel="noopener">${esc(r.order)}</a>` : esc(r.order)}<small>${esc(r.ret)}</small></td>
     <td>${esc(r.who)}<small>${esc(r.email)}</small></td>
@@ -78,7 +82,7 @@ function render() {
     <td>${r.verdict === "unchecked" ? "<small style='margin:0'>older order, check Shopify</small>" : r.partial ? `<span class="pill part">Partial</span><small>${r.backQty ? `${r.backQty} of ${r.bought} items back` : `part of a ${r.bought}-item order`}</small>` : `<span class="pill full">Full order</span>`}${r.verdict === "partly" ? `<small>${money(r.refunded)} already refunded</small>` : ""}</td>
     <td style="text-align:right;font-weight:800">${money(r.amount)}</td>
     <td>${r.page ? `<a href="${esc(r.page)}" target="_blank" rel="noopener">Open</a>` : ""}</td>
-    <td><button class="obtn go" data-tick="${esc(r.ret)}">Refunded ✓</button></td></tr>`).join("") || `<tr><td colspan="8" style="text-align:center;color:#16A34A;padding:22px">All caught up.</td></tr>`;
+    <td><label class="ck"><input type="checkbox" data-tick="${esc(r.ret)}" ${r.ticked ? "checked" : ""}> ${r.ticked ? "Refunded" : "Refunded?"}</label></td></tr>`).join("") || `<tr><td colspan="8" style="text-align:center;color:#16A34A;padding:22px">All caught up.</td></tr>`;
 }
 async function load() {
   const b = document.getElementById("go"); b.disabled = true; b.textContent = "Checking…";
@@ -87,11 +91,14 @@ async function load() {
 }
 document.getElementById("go").onclick = load;
 document.getElementById("showall").onchange = render;
-document.addEventListener("click", async e => {
-  const b = e.target.closest("[data-tick]"); if (!b) return;
-  b.disabled = true; b.textContent = "…";
-  try { await api.post("service", { op: "refundTick", ret: b.dataset.tick }); const row = data.rows.find(x => x.ret === b.dataset.tick); if (row) { if (row.verdict !== "unchecked") data.owed = Math.max(0, data.owed - 1), data.owedAmount = Math.max(0, data.owedAmount - row.amount); row.verdict = "done"; } render(); toast("Checked off"); }
-  catch (err) { toast(err.text || err.message); b.disabled = false; b.textContent = "Refunded ✓"; }
+document.addEventListener("change", async e => {
+  const b = e.target.closest("input[data-tick]"); if (!b) return;
+  const on = b.checked, row = data.rows.find(x => x.ret === b.dataset.tick); b.disabled = true;
+  try {
+    await api.post("service", { op: "refundTick", ret: b.dataset.tick, undo: !on });
+    if (row) { row.ticked = on; if (row.verdict !== "unchecked") { data.owed += on ? -1 : 1; data.owedAmount += on ? -row.amount : row.amount; } }
+    render(); toast(on ? "Marked refunded" : "Unchecked: back on the list");
+  } catch (err) { toast(err.text || err.message); b.checked = !on; b.disabled = false; }
 });
 load();
 })();

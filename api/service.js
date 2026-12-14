@@ -272,7 +272,7 @@ async function refundsWaiting() {
   (await db()`select data from hub.docs where coll = 'svc_returns' and not deleted and id like 'qc-%' and data->>'stage' = 'after_qc'`)
     .forEach(({ data: d }) => { if (d.returnName) ella[d.returnName] = d; });
   // Michelle's check-offs (Dec 14): refunded by hand → gone from the list.
-  const doneRows = await db()`select id from hub.docs where coll = 'svc_refunds' and not deleted`, ticked = new Set(doneRows.map(x => x.id));
+  const doneRows = await db()`select id from hub.docs where coll = 'svc_refunds' and not deleted and data->>'doneAt' is not null`, ticked = new Set(doneRows.map(x => x.id));
   const store = String(process.env.SHOPIFY_STORE || "").replace(/^https?:\/\//, "").replace(/\.myshopify\.com.*$/, "");
   const rows = todo.map(r => {
     const o = shop[r.orderNumber] || {}, at = ms(r.qcCompletedAt), owe = Math.round((+r.total?.amount || 0) * 100) / 100;
@@ -337,7 +337,9 @@ async function catchUp({ dry = true, after = "" }, who) {
 }
 async function refundTick({ ret }, who) {
   if (!ret) fail("Missing return");
-  await putDoc("svc_refunds", String(ret).slice(0, 80), { doneAt: Date.now(), by: who?.email || "" }); return { ok: true };
+  // Dec 14 (David): a checkbox, not a one-way button; unticking undoes a mistaken click.
+  if (arguments[0].undo) { await putDoc("svc_refunds", String(ret).slice(0, 80), { doneAt: null, undoneAt: Date.now(), undoneBy: who?.email || "" }, true); return { ok: true }; }
+  await putDoc("svc_refunds", String(ret).slice(0, 80), { doneAt: Date.now(), by: who?.email || "" }, true); return { ok: true };
 }
 async function swapRescueSend({ id }, who) {
   if (who?.role === "member") fail("Only David can send these.");
