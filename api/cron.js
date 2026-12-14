@@ -162,7 +162,10 @@ export default async function handler(req, res) {
     const newer = last && isOp(last) && Date.parse(last.created_at || last.createdAt || 0) > (r.draftedAt || 0);
     // After-scan emails (Dec 14, David): only a teammate message written AFTER the return was scanned means "someone has it".
     // The label email the team sent weeks earlier used to block 12 of 13 drafts, so nobody was asked about another size.
-    const since = r.intent === "after_qc" ? (r.qcAt || r.draftedAt || 0) : 0;
+    // Returns/exchanges are Ella's (David, Dec 14: "take back over Olivia, Lucy and Sara and own it"): a teammate who wrote
+    // earlier in the thread no longer locks her out. Only a teammate answer to the customer's NEWEST message stops her.
+    const custTimes = (t?.comments || []).filter(c => !isOp(c) && !isNoise(c)).map(c => Date.parse(c.created_at || c.createdAt || 0));
+    const since = r.intent === "after_qc" ? (r.qcAt || r.draftedAt || 0) : custTimes.length ? Math.max(...custTimes) : 0;
     const teamMsgs = since ? (t?.comments || []).filter(c => Date.parse(c.created_at || c.createdAt || 0) > since) : t?.comments;
     if (t && agentReplied(teamMsgs)) { await putDoc("svc_returns", id, { sarahAt: Date.now(), answeredBy: "team", autoSkipped: "an agent already wrote to this customer" }, true); continue; }
     // Email only: never post publicly on Instagram/Facebook comments (Oct 30).
