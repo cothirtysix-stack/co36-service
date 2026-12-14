@@ -320,15 +320,15 @@ async function catchUp({ dry = true, after = "" }, who) {
     and data->>'intent' in ('return', 'exchange') and coalesce((data->>'receivedAt')::bigint, 0) > ${Date.now() - 50 * 864e5}
     and (data->>'status' <> 'sent' or data->>'sarahAt' is not null) and data->>'catchUpAt' is null and data->>'exchangeMade' is null
     order by id limit 20`;
-  const out = { answered: 0, redraft: 0, notEmail: 0, missing: 0, last: rows.length ? rows[rows.length - 1].id : null, done: rows.length < 20 };
+  const out = { answered: 0, redraft: 0, notEmail: 0, missing: 0, missingNums: [], redraftNums: [], last: rows.length ? rows[rows.length - 1].id : null, done: rows.length < 20 };
   for (const { id, data: r } of rows) {
     const t = r.number ? await loadTicket(r.number).catch(() => null) : null;
-    if (!t) { out.missing++; if (!dry) await putDoc("svc_returns", id, { catchUpAt: Date.now(), catchUp: "conversation not found" }, true); continue; }
+    if (!t) { out.missing++; out.missingNums.push(r.number); if (!dry) await putDoc("svc_returns", id, { catchUpAt: Date.now(), catchUp: "conversation not found" }, true); continue; }
     const real = (t.comments || []).filter(c => !isNoise(c) && !isAutoEmail(c)), last = real[real.length - 1];
     const ch = String(t.via?.channel || t.channel || t.source || r.channel || "");
     if (!last || isOp(last)) { out.answered++; if (!dry) await putDoc("svc_returns", id, { catchUpAt: Date.now(), catchUp: "answered", sarahAt: r.sarahAt || Date.now(), autoSkipped: r.autoSkipped || "answered (catch-up check)" }, true); }
     else if (!/email|gmail/i.test(ch) || /comment|facebook|instagram|social|messenger|dm/i.test(ch)) { out.notEmail++; if (!dry) await putDoc("svc_returns", id, { catchUpAt: Date.now(), catchUp: "not email" }, true); }
-    else { out.redraft++; if (!dry) await putDoc("svc_returns", id, { catchUpAt: Date.now(), catchUp: "redraft", status: "error", error: "catch-up: customer still waiting, rewrite with the whole thread",
+    else { out.redraft++; out.redraftNums.push(r.number); if (!dry) await putDoc("svc_returns", id, { catchUpAt: Date.now(), catchUp: "redraft", status: "error", error: "catch-up: customer still waiting, rewrite with the whole thread",
       sarahAt: null, answeredBy: null, autoSkipped: null, handedAt: null, retry2At: null, retryNotBefore: null, loadFails: 0, flags: [], exchangeTriedAt: null, exchangeError: null, redo5: null, releasedAt: null, lastAt: Date.now() }, true); }
     await new Promise(z => setTimeout(z, 250)); // gentle on Richpanel
   }
