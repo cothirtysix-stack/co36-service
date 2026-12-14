@@ -239,6 +239,50 @@ export async function refundsCsv() {
   return { csv, total: rows.length, owed: owed.length, owedAmount: Math.round(owed.reduce((t, r) => t + +r.amount, 0)), already: rows.filter(r => r.verdict.startsWith("Refunded")).length, partly: rows.filter(r => r.verdict.startsWith("Partly")).length };
 }
 
+// Waiting for a refund (David, Dec 14): every return that was scanned in, the customer chose a refund, and it isn't refunded yet.
+// For each: exactly which items came back (Shopify return lines), whether that's the whole order or only part of it, what Shopify
+// already refunded, and whether Ella's "another size?" email went out. Read only: nothing is refunded here.
+const PROTECT = /protection|insurance|shipping/i;
+async function refundsWaiting() {
+  const all = [];
+  for (let skip = 0; skip < 3000; skip += 200) {
+    const d = await returnsGql(`query($q: ReturnsQueryInput){ getAllReturns(query: $q){ returns { name status orderNumber outcome qcCompletedAt customer { name email } total { amount refund } statusPageUrl } } }`,
+      { q: { statuses: ["QC_DONE"], limit: 200, skip } });
+    const rs = d?.getAllReturns?.returns || []; all.push(...rs); if (rs.length < 200) break;
+  }
+  const ms = v => (typeof v === "number" ? v : Date.parse(v) || +v || 0);
+  const todo = all.filter(r => r.outcome === "REFUND" && r.qcCompletedAt);
+  const shop = {};
+  for (let i = 0; i < todo.length; i += 25) {
+    const q = todo.slice(i, i + 25).map(r => `name:${String(r.orderNumber).replace(/\D/g, "")}`).join(" OR ");
+    const j = await shopify(`query($q:String){ orders(first: 50, query: $q){ nodes { name legacyResourceId totalPriceSet { shopMoney { amount } } totalRefundedSet { shopMoney { amount } }
+      lineItems(first: 30) { nodes { name quantity } }
+      returns(first: 5) { nodes { name returnLineItems(first: 20) { nodes { quantity ... on ReturnLineItem { fulfillmentLineItem { lineItem { name } } } } } } } } } }`, { q });
+    (j.data?.orders?.nodes || []).forEach(o => { shop[o.name] = o; });
+  }
+  await init();
+  const ella = {};
+  (await db()`select data from hub.docs where coll = 'svc_returns' and not deleted and id like 'qc-%' and data->>'stage' = 'after_qc'`)
+    .forEach(({ data: d }) => { if (d.returnName) ella[d.returnName] = d; });
+  const store = String(process.env.SHOPIFY_STORE || "").replace(/^https?:\/\//, "").replace(/\.myshopify\.com.*$/, "");
+  const rows = todo.map(r => {
+    const o = shop[r.orderNumber] || {}, at = ms(r.qcCompletedAt), owe = Math.round((+r.total?.amount || 0) * 100) / 100;
+    const ret = (o.returns?.nodes || []).find(x => x.name === r.name) || (o.returns?.nodes || [])[0];
+    const back = (ret?.returnLineItems?.nodes || []).map(x => ({ name: x.fulfillmentLineItem?.lineItem?.name || "Item", qty: x.quantity || 1 }));
+    const bought = (o.lineItems?.nodes || []).filter(l => !PROTECT.test(l.name)).reduce((t, l) => t + (l.quantity || 0), 0);
+    const backQty = back.reduce((t, x) => t + x.qty, 0);
+    const refunded = +o.totalRefundedSet?.shopMoney?.amount || 0, e = ella[r.name] || {};
+    const partial = bought > 0 && backQty > 0 && backQty < bought;
+    const offer = e.status === "sent" ? `Size email sent ${new Date(e.sentAt).toISOString().slice(5, 10)}` : e.sarahAt ? `No size email (${e.autoSkipped || "skipped"})` : e.status === "draft" ? "Size email drafted, not sent" : "No size email";
+    const verdict = refunded >= owe * 0.95 && owe > 0 ? "done" : refunded > 0 ? "partly" : "owed";
+    return { order: r.orderNumber, ret: r.name, who: r.customer?.name || "", email: r.customer?.email || "", qcAt: at, days: at ? Math.floor((Date.now() - at) / 864e5) : 0,
+      amount: owe, refunded, partial, back, bought, backQty, offer, verdict, page: r.statusPageUrl || "",
+      shopUrl: o.legacyResourceId && store ? `https://admin.shopify.com/store/${store}/orders/${o.legacyResourceId}` : "" };
+  }).sort((a, b) => b.days - a.days);
+  const owed = rows.filter(r => r.verdict !== "done");
+  return { rows, owed: owed.length, owedAmount: Math.round(owed.reduce((t, r) => t + r.amount - (r.verdict === "partly" ? r.refunded : 0), 0) * 100) / 100, at: Date.now() };
+}
+
 // Training page (David, Nov 15): David's note teaches Ella for every future reply; on a question it also rewrites that draft now.
 async function teach({ kind, id, note }, who) {
   note = String(note || "").trim().slice(0, 1500); if (!note || !id) fail("Write what Ella should do");
@@ -257,7 +301,7 @@ async function askAnswer({ id, note }, who) {
   return { ok: true, followUp: await followUp(String(id), note, who?.email) };
 }
 
-const OPS = { scanStart, scanCheck, reply, giftCard, reship, redraft, returnsSchema, returnsList, customers, vips, vipDraft, refundsCsv, teach, askAnswer };
+const OPS = { scanStart, scanCheck, reply, giftCard, reship, redraft, returnsSchema, returnsList, customers, vips, vipDraft, refundsCsv, refundsWaiting, teach, askAnswer };
 export default wrap(async (req, res, who) => {
   const { op, ...args } = req.body || {};
   if (!OPS[op]) return res.status(400).json({ error: "Unknown action" });

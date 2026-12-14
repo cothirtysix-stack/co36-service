@@ -160,7 +160,11 @@ export default async function handler(req, res) {
     // After-QC follow-ups are ours to start, so "our message is last" is expected there; only a newer customer message stops them.
     // For after-QC, stop if a teammate wrote to the customer after Ella drafted (e.g. "we've processed the refund").
     const newer = last && isOp(last) && Date.parse(last.created_at || last.createdAt || 0) > (r.draftedAt || 0);
-    if (t && agentReplied(t.comments)) { await putDoc("svc_returns", id, { sarahAt: Date.now(), answeredBy: "team", autoSkipped: "an agent already wrote to this customer" }, true); continue; }
+    // After-scan emails (Dec 14, David): only a teammate message written AFTER the return was scanned means "someone has it".
+    // The label email the team sent weeks earlier used to block 12 of 13 drafts, so nobody was asked about another size.
+    const since = r.intent === "after_qc" ? (r.qcAt || r.draftedAt || 0) : 0;
+    const teamMsgs = since ? (t?.comments || []).filter(c => Date.parse(c.created_at || c.createdAt || 0) > since) : t?.comments;
+    if (t && agentReplied(teamMsgs)) { await putDoc("svc_returns", id, { sarahAt: Date.now(), answeredBy: "team", autoSkipped: "an agent already wrote to this customer" }, true); continue; }
     // Email only: never post publicly on Instagram/Facebook comments (Oct 30).
     if (t && t.via?.channel && !/email|gmail/i.test(String(t.via.channel))) { await putDoc("svc_returns", id, { channel: String(t.via.channel), sarahAt: Date.now(), autoSkipped: "not email" }, true); continue; }
     if (t && /comment|facebook|instagram/i.test(String(t.channel || t.source || ""))) { await putDoc("svc_returns", id, { channel: String(t.channel || t.source), sarahAt: Date.now(), autoSkipped: "not email" }, true); continue; }
