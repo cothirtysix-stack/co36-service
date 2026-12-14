@@ -271,6 +271,8 @@ async function refundsWaiting() {
   const ella = {};
   (await db()`select data from hub.docs where coll = 'svc_returns' and not deleted and id like 'qc-%' and data->>'stage' = 'after_qc'`)
     .forEach(({ data: d }) => { if (d.returnName) ella[d.returnName] = d; });
+  // Michelle's check-offs (Dec 14): refunded by hand → gone from the list.
+  const doneRows = await db()`select id from hub.docs where coll = 'svc_refunds' and not deleted`, ticked = new Set(doneRows.map(x => x.id));
   const store = String(process.env.SHOPIFY_STORE || "").replace(/^https?:\/\//, "").replace(/\.myshopify\.com.*$/, "");
   const rows = todo.map(r => {
     const o = shop[r.orderNumber] || {}, at = ms(r.qcCompletedAt), owe = Math.round((+r.total?.amount || 0) * 100) / 100;
@@ -283,19 +285,25 @@ async function refundsWaiting() {
     // Partial: fewer items came back than were bought; without return lines, the refund is clearly less than the order's goods.
     const goodsValue = goods.reduce((t, l) => t + (l.quantity || 0) * (+l.originalUnitPriceSet?.shopMoney?.amount || 0), 0);
     const partial = backQty > 0 ? backQty < bought : bought > 1 && goodsValue > 0 && owe < goodsValue * 0.8;
-    const offer = e.status === "sent" ? `Size email sent ${new Date(e.sentAt).toISOString().slice(5, 10)}` : e.sarahAt ? `No size email (${e.autoSkipped || "skipped"})` : e.status === "draft" ? "Size email drafted, not sent" : "No size email";
-    const verdict = !o.name ? "unchecked" : refunded >= owe * 0.95 && owe > 0 ? "done" : refunded > 0 ? "partly" : "owed"; // unchecked: the hub's Shopify key can't see orders older than 60 days
+    const offer = e.nudgedAt ? `Size email + follow-up sent (${new Date(e.nudgedAt).toISOString().slice(5, 10)})` : e.status === "sent" ? `Size email sent ${new Date(e.sentAt).toISOString().slice(5, 10)}` : e.sarahAt ? `No size email (${e.autoSkipped || "skipped"})` : e.status === "draft" ? "Size email drafted, not sent" : "No size email";
+    // Ella is still asking (her after-scan note or follow-up is out, no answer yet): not on the refund list yet (David, Dec 14).
+    const asking = e.status === "sent" && !e.refundNotifiedAt;
+    const verdict = ticked.has(r.name) ? "done" : asking ? "asking" : !o.name ? "unchecked" : refunded >= owe * 0.95 && owe > 0 ? "done" : refunded > 0 ? "partly" : "owed"; // unchecked: the hub's Shopify key can't see orders older than 60 days
     return { order: r.orderNumber, ret: r.name, who: r.customer?.name || "", email: r.customer?.email || "", qcAt: at, days: at ? Math.floor((Date.now() - at) / 864e5) : 0,
       amount: owe, refunded, partial, back, bought, backQty, offer, verdict, page: r.statusPageUrl || "",
       shopUrl: o.legacyResourceId && store ? `https://admin.shopify.com/store/${store}/orders/${o.legacyResourceId}` : "" };
   }).sort((a, b) => b.days - a.days);
   const owed = rows.filter(r => r.verdict === "owed" || r.verdict === "partly");
-  return { rows, noReturnLines: noRet, shopErr, unchecked: rows.filter(r => r.verdict === "unchecked").length, owed: owed.length, owedAmount: Math.round(owed.reduce((t, r) => t + r.amount - (r.verdict === "partly" ? r.refunded : 0), 0) * 100) / 100, at: Date.now() };
+  return { rows, noReturnLines: noRet, shopErr, unchecked: rows.filter(r => r.verdict === "unchecked").length, asking: rows.filter(r => r.verdict === "asking").length, owed: owed.length, owedAmount: Math.round(owed.reduce((t, r) => t + r.amount - (r.verdict === "partly" ? r.refunded : 0), 0) * 100) / 100, at: Date.now() };
 }
 
 // Lost saves (David, Dec 14: "can you get these now"): customers who said yes to a swap, then a teammate took over and the
 // exchange was never set up. Ella re-reads each thread and drafts one honest follow-up into svc_swaps. Nothing is sent here;
 // swapRescueSend sends one only when David has said send (and sets up the exchange first if Ella planned one).
+async function refundTick({ ret }, who) {
+  if (!ret) fail("Missing return");
+  await putDoc("svc_refunds", String(ret).slice(0, 80), { doneAt: Date.now(), by: who?.email || "" }); return { ok: true };
+}
 async function swapRescueSend({ id }, who) {
   if (who?.role === "member") fail("Only David can send these.");
   const s = await getDoc("svc_swaps", String(id)); if (!s || s.status !== "draft" || !s.draft) fail("Nothing to send");
@@ -330,7 +338,7 @@ async function askAnswer({ id, note }, who) {
   return { ok: true, followUp: await followUp(String(id), note, who?.email) };
 }
 
-const OPS = { scanStart, scanCheck, reply, giftCard, reship, redraft, returnsSchema, returnsList, customers, vips, vipDraft, refundsCsv, refundsWaiting, swapRescueDraft, swapRescueSend, teach, askAnswer };
+const OPS = { scanStart, scanCheck, reply, giftCard, reship, redraft, returnsSchema, returnsList, customers, vips, vipDraft, refundsCsv, refundsWaiting, refundTick, swapRescueDraft, swapRescueSend, teach, askAnswer };
 export default wrap(async (req, res, who) => {
   const { op, ...args } = req.body || {};
   if (!OPS[op]) return res.status(400).json({ error: "Unknown action" });
