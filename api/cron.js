@@ -143,6 +143,8 @@ export default async function handler(req, res) {
     and coalesce(data->>'draft', '') <> '' and coalesce(data->>'channel', '') !~* '(comment|facebook|instagram|social)'
     and not (id like 'qc-%' and (data->>'refundNotifiedAt' is not null
       or ${Date.now()} - coalesce(nullif((data->>'draftedAt')::bigint, 0), (data->>'lastAt')::bigint, 0) > ${12 * 3600e3}))
+    -- Dec 14: the after-scan backfill drafts (held until David says send) filled all 80 slots; Ella sent 21 all day.
+    and not coalesce(data->'flags', '[]'::jsonb) @> '["backfill_hold"]'::jsonb
     order by (id like 'qc-%') desc, seq desc limit 80`;
   for (const { id, data: r } of rows) {
     if (left() < 8000) break;

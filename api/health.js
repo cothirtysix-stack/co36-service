@@ -87,7 +87,8 @@ export default async function handler(req, res) {
       and (data->>'intent' in ('return', 'exchange') or id like 'qc-%') and coalesce(data->>'redo5', '') = '' and data->>'releasedAt' is null
       and coalesce(data->>'draft', '') <> '' and coalesce(data->>'channel', '') !~* '(comment|facebook|instagram|social)'
       and not (id like 'qc-%' and (data->>'refundNotifiedAt' is not null
-        or ${Date.now()} - coalesce(nullif((data->>'draftedAt')::bigint, 0), (data->>'lastAt')::bigint, 0) > ${12 * 3600e3}))) q
+        or ${Date.now()} - coalesce(nullif((data->>'draftedAt')::bigint, 0), (data->>'lastAt')::bigint, 0) > ${12 * 3600e3}))
+      and not coalesce(data->'flags', '[]'::jsonb) @> '["backfill_hold"]'::jsonb) q
       where rn <= 80 or id = any(${stuck.map(x => 'n' + x.no)}) order by rn`;
     const sendQueue = { inFirst80: queue.filter(x => x.rn <= 80).length, stuckAt: queue.filter(x => stuck.some(s => s.no === x.no)).map(x => ({ no: x.no, rn: x.rn })),
       first80: queue.filter(x => x.rn <= 80).map(x => `${x.no} ${x.last_min}m${x.has_no ? '' : ' NO-NUM'}${x.has_tid ? '' : ' NO-TID'}${x.ch && x.ch !== 'email' ? ' ch:' + x.ch : ''}${x.auto_err ? ' ERR:' + x.auto_err : ''}${(x.flags || []).length ? ' [' + x.flags.join(',') + ']' : ''}`) };
