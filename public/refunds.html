@@ -73,7 +73,7 @@ function render() {
   const all = document.getElementById("showall").checked;
   const todo = data.rows.filter(r => r.verdict === "owed" || r.verdict === "partly" || r.ticked || (all && r.verdict === "unchecked"));
   const num = o => +String(o || "").replace(/\D/g, "") || 0;
-  todo.sort((a, b) => (a.qcAt || 9e15) - (b.qcAt || 9e15) || num(a.order) - num(b.order)); // oldest scan first, then order number
+  todo.sort((a, b) => (+b.days || 0) - (+a.days || 0) || num(a.order) - num(b.order)); // longest wait first, then order number within the same day
   const old = todo.filter(r => r.days >= 3).length;
   document.getElementById("sum").innerHTML = `<b>${data.owed}</b> to refund · <b>${money(data.owedAmount)}</b> · <span style="color:#DC2626">${todo.filter(r => r.days >= 3 && !r.ticked && (r.verdict === "owed" || r.verdict === "partly")).length} waiting 3+ days</span>${data.asking ? ` · <span style="color:var(--muted)">${data.asking} Ella still asking</span>` : ""}`;
   document.getElementById("rows").innerHTML = todo.map(r => `<tr class="${r.ticked ? "done" : r.days >= 3 ? "old" : ""}">
