@@ -817,8 +817,8 @@ function renderRfw() {
     <td>${r.days === 0 ? "today" : r.days + (r.days === 1 ? " day" : " days")}</td>
     <td>${r.shopUrl ? `<a href="${esc(r.shopUrl)}" target="_blank" rel="noopener">${esc(r.order)}</a>` : esc(r.order)}<small>${esc(r.ret)}</small></td>
     <td>${esc(r.who)}<small>${esc(r.email)}</small></td>
-    <td>${r.back.length ? r.back.map(b => `${b.qty} × ${esc(b.name)}`).join("<br>") : "<small>items not in Shopify</small>"}</td>
-    <td>${r.verdict === "unchecked" ? `<small style="margin:0">Can't check yet (older order)</small>` : r.verdict === "done" ? `<span class="pill dn">Refunded</span>` : r.partial ? `<span class="pill part">Partial</span><small>${r.backQty} of ${r.bought} items back</small>` : `<span class="pill full">Full order</span>`}${r.verdict === "partly" ? `<small>${rMoney(r.refunded)} already refunded</small>` : ""}</td>
+    <td>${r.back.length ? r.back.map(b => `${b.qty} × ${esc(b.name)}`).join("<br>") : "<small>see the return page</small>"}</td>
+    <td>${r.verdict === "unchecked" ? `<small style="margin:0">Can't check yet (older order)</small>` : r.verdict === "done" ? `<span class="pill dn">Refunded</span>` : r.partial ? `<span class="pill part">Partial</span><small>${r.backQty ? `${r.backQty} of ${r.bought} items back` : `part of a ${r.bought}-item order`}</small>` : `<span class="pill full">Full order</span>`}${r.verdict === "partly" ? `<small>${rMoney(r.refunded)} already refunded</small>` : ""}</td>
     <td style="text-align:right;font-weight:800">${rMoney(r.amount)}</td>
     <td><small style="margin:0">${esc(r.offer)}</small></td>
     <td>${r.page ? `<a href="${esc(r.page)}" target="_blank" rel="noopener">Return</a>` : ""}</td></tr>`).join("") || `<tr><td colspan="8" style="text-align:center;color:#16A34A;padding:18px">Nothing waiting. Every scanned refund is done.</td></tr>`;
