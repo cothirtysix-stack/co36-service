@@ -817,7 +817,7 @@ function renderSwaps() {
   const open = swaps.filter(x => x.status === "draft"), sent = swaps.filter(x => x.status === "sent").length, skipped = swaps.filter(x => x.status === "skipped").length;
   document.getElementById("swp-sum").innerHTML = `<b>${open.length}</b> waiting for your OK · ${sent} sent · ${skipped} skipped (already handled)`;
   document.getElementById("swp-rows").innerHTML = open.sort((a, b) => (b.at || 0) - (a.at || 0)).map(x => `<tr>
-    <td>${esc(x.customer || x.email || "")}<small>#${esc((x.orders || []).join(", #"))} · conv ${esc(x.number)}</small>${x.exchange ? `<small style="color:#16A34A">Ella sets up: ${esc(x.exchange.swaps.map(w => w.from + " → " + w.to).join(", "))}</small>` : ""}${x.exchangeError ? `<small style="color:#DC2626">${esc(x.exchangeError)}</small>` : ""}</td>
+    <td>${esc(x.customer || x.email || "")}<small>#${esc((x.orders || []).join(", #"))} · conv ${esc(x.number)}</small>${x.exchange ? `<small style="color:#16A34A">Ella sets up: ${esc(x.exchange.swaps.map(w => w.from + " → " + w.to).join(", "))}</small>` : ""}${x.exchangeError ? `<small style="color:#DC2626">${esc(x.exchangeError)}</small>` : ""}${(x.flags || []).includes("portal_link") ? `<small style="color:#DC2626">Ella couldn't set this swap up herself (e.g. different style): set it up, then edit the note</small>` : ""}</td>
     <td style="white-space:pre-wrap;max-width:560px">${esc(x.draft)}</td>
     <td><button class="obtn" data-swsend="${esc(x.id)}">Send</button></td></tr>`).join("") || `<tr><td colspan="3" style="text-align:center;color:#16A34A;padding:18px">Nothing waiting.</td></tr>`;
 }
