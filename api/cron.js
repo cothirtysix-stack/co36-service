@@ -5,6 +5,7 @@ import { loadTicket, isOp, isNoise, draftFor, agentReplied } from "../lib/ella.j
 import { pollAfterQc, notifyRefunds, scanQcThreads } from "../lib/afterqc.js";
 import { buildLessons } from "../lib/learn.js";
 import { createExchange } from "../lib/portal.js";
+import { swapGuard } from "../lib/swaps.js";
 import { unclaimTimedOut } from "../lib/redraft.js";
 import { watchdog } from "../lib/watchdog.js";
 import { read as readMood } from "../lib/mood.js";
@@ -234,6 +235,7 @@ export default async function handler(req, res) {
   await step(15000, () => handOff(since));
   // (Shadow-mode "ELLA'S DRAFT" notes are off: clean drafts are sent, held ones get the single FOR MICHELLE note.)
   await step(15000, () => notifyRefunds(off || {}));
+  await step(40000, () => swapGuard()); // Dec 14: said yes to a swap 24h ago, no exchange order yet → Ella drafts the follow-up
   await step(25000, async () => { const qc = await pollAfterQc(); if (qc.made) await putDoc("svc_meta", "afterqc", { ...qc, at: Date.now() }, true); });
   if (live) await step(25000, async () => {
   // Repair (Oct 27): Sarah's private hand-off notes were mistaken for replies, so some drafts were marked "Sarah answered".

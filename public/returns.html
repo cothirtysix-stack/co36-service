@@ -228,6 +228,14 @@ a{color:var(--ind);text-decoration:none}a:hover{color:var(--ind2);text-decoratio
     <section class="bwrap"><div class="board s2" id="board2"></div></section>
   </div>
 
+  <section class="rfw" id="swp">
+    <div class="box">
+      <div class="bh"><div class="t"><b>Said yes, swap not set up</b><span>The customer agreed to a swap but no exchange was made. Ella wrote a follow-up for each. Read it, then Send (sets up the exchange and emails the label when Ella planned one). Nothing goes out without a click.</span></div></div>
+      <div id="swp-sum" class="rfw-sum">Loading…</div>
+      <div class="rfw-scroll"><table class="rfw-t"><thead><tr><th>Customer</th><th>Ella's note</th><th></th></tr></thead><tbody id="swp-rows"></tbody></table></div>
+    </div>
+  </section>
+
   <section class="rfw" id="rfw">
     <div class="box">
       <div class="bh"><div class="t"><b>Waiting for a refund</b><span>Scanned back in, the customer chose a refund, and it isn't refunded yet. Oldest first. <b>Partial</b> = only some items came back: refund just those items, not the whole order. Nothing is refunded from here.</span></div>
@@ -803,6 +811,22 @@ document.addEventListener("click", async e => {
 });
 db.collection("svc_returns").onSnapshot(s => { rets = s.docs.map(d => ({ docId: d.id, ...d.data() })); render(); if (sel && sel.startsWith("s:")) renderDrawer(); });
 db.collection("svc_experiments").onSnapshot(s => { exps = s.docs.map(d => ({ id: d.id, ...d.data() })); renderVariants(); renderLab(); });
+// Said yes, swap not set up (David, Dec 14): Ella's follow-ups, sent only by a click.
+let swaps = [];
+function renderSwaps() {
+  const open = swaps.filter(x => x.status === "draft"), sent = swaps.filter(x => x.status === "sent").length, skipped = swaps.filter(x => x.status === "skipped").length;
+  document.getElementById("swp-sum").innerHTML = `<b>${open.length}</b> waiting for your OK · ${sent} sent · ${skipped} skipped (already handled)`;
+  document.getElementById("swp-rows").innerHTML = open.sort((a, b) => (b.at || 0) - (a.at || 0)).map(x => `<tr>
+    <td>${esc(x.customer || x.email || "")}<small>#${esc((x.orders || []).join(", #"))} · conv ${esc(x.number)}</small>${x.exchange ? `<small style="color:#16A34A">Ella sets up: ${esc(x.exchange.swaps.map(w => w.from + " → " + w.to).join(", "))}</small>` : ""}${x.exchangeError ? `<small style="color:#DC2626">${esc(x.exchangeError)}</small>` : ""}</td>
+    <td style="white-space:pre-wrap;max-width:560px">${esc(x.draft)}</td>
+    <td><button class="obtn" data-swsend="${esc(x.id)}">Send</button></td></tr>`).join("") || `<tr><td colspan="3" style="text-align:center;color:#16A34A;padding:18px">Nothing waiting.</td></tr>`;
+}
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-swsend]"); if (!b) return;
+  b.disabled = true; b.textContent = "Sending…";
+  try { await api.post("service", { op: "swapRescueSend", id: b.dataset.swsend }); toast("Sent"); } catch (err) { toast(err.text || err.message); b.disabled = false; b.textContent = "Send"; }
+});
+db.collection("svc_swaps").onSnapshot(s => { swaps = s.docs.map(d => ({ id: d.id, ...d.data() })); renderSwaps(); });
 // Waiting for a refund (David, Dec 14): scanned in, customer chose a refund, not refunded yet. Partial orders show only the items to refund.
 let rfwData = null;
 const rMoney = n => "$" + (+n || 0).toFixed(2);
