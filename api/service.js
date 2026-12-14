@@ -300,6 +300,13 @@ async function refundsWaiting() {
 // Lost saves (David, Dec 14: "can you get these now"): customers who said yes to a swap, then a teammate took over and the
 // exchange was never set up. Ella re-reads each thread and drafts one honest follow-up into svc_swaps. Nothing is sent here;
 // swapRescueSend sends one only when David has said send (and sets up the exchange first if Ella planned one).
+// Temporary (Dec 14): ask the Returns API which mutations exist (its error messages suggest names). David only, read-style.
+async function returnsAsk({ q }, who) {
+  if (who?.role === "member") fail("David only");
+  if (!/^\s*(mutation|query)\s*\{[\s\S]{0,400}\}\s*$/.test(String(q || ""))) fail("bad query");
+  const r = await fetch("https://returns-api.richpanel.com/graphql", { method: "POST", headers: { "content-type": "application/json", "x-api-key": need("RICHPANEL_RETURNS_API_KEY") }, body: JSON.stringify({ query: q }) });
+  return { status: r.status, body: (await r.text()).slice(0, 1500) };
+}
 async function refundTick({ ret }, who) {
   if (!ret) fail("Missing return");
   await putDoc("svc_refunds", String(ret).slice(0, 80), { doneAt: Date.now(), by: who?.email || "" }); return { ok: true };
@@ -338,7 +345,7 @@ async function askAnswer({ id, note }, who) {
   return { ok: true, followUp: await followUp(String(id), note, who?.email) };
 }
 
-const OPS = { scanStart, scanCheck, reply, giftCard, reship, redraft, returnsSchema, returnsList, customers, vips, vipDraft, refundsCsv, refundsWaiting, refundTick, swapRescueDraft, swapRescueSend, teach, askAnswer };
+const OPS = { scanStart, scanCheck, reply, giftCard, reship, redraft, returnsSchema, returnsList, customers, vips, vipDraft, refundsCsv, refundsWaiting, refundTick, returnsAsk, swapRescueDraft, swapRescueSend, teach, askAnswer };
 export default wrap(async (req, res, who) => {
   const { op, ...args } = req.body || {};
   if (!OPS[op]) return res.status(400).json({ error: "Unknown action" });
