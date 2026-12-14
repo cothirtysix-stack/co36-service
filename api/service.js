@@ -252,12 +252,17 @@ async function refundsWaiting() {
   }
   const ms = v => (typeof v === "number" ? v : Date.parse(v) || +v || 0);
   const todo = all.filter(r => r.outcome === "REFUND" && r.qcCompletedAt);
-  const shop = {};
+  const shop = {}; let noRet = false, shopErr = "";
   for (let i = 0; i < todo.length; i += 25) {
     const q = todo.slice(i, i + 25).map(r => `name:${String(r.orderNumber).replace(/\D/g, "")}`).join(" OR ");
-    const j = await shopify(`query($q:String){ orders(first: 50, query: $q){ nodes { name legacyResourceId totalPriceSet { shopMoney { amount } } totalRefundedSet { shopMoney { amount } }
-      lineItems(first: 30) { nodes { name quantity } }
-      returns(first: 5) { nodes { name returnLineItems(first: 20) { nodes { quantity ... on ReturnLineItem { fulfillmentLineItem { lineItem { name } } } } } } } } } }`, { q });
+    const base = `name legacyResourceId totalPriceSet { shopMoney { amount } } totalRefundedSet { shopMoney { amount } } lineItems(first: 30) { nodes { name quantity originalUnitPriceSet { shopMoney { amount } } } }`;
+    const withRet = `returns(first: 5) { nodes { name returnLineItems(first: 20) { nodes { quantity ... on ReturnLineItem { fulfillmentLineItem { lineItem { name } } } } } } }`;
+    let j = noRet ? null : await shopify(`query($q:String){ orders(first: 50, query: $q){ nodes { ${base} ${withRet} } } }`, { q });
+    if (!j?.data?.orders) { // the hub's Shopify key may not be allowed to read returns: still get refunds + items
+      if (j?.errors) { noRet = true; shopErr = JSON.stringify(j.errors).slice(0, 200); }
+      j = await shopify(`query($q:String){ orders(first: 50, query: $q){ nodes { ${base} } } }`, { q });
+      if (j.errors && !j.data?.orders) shopErr = JSON.stringify(j.errors).slice(0, 200);
+    }
     (j.data?.orders?.nodes || []).forEach(o => { shop[o.name] = o; });
   }
   await init();
@@ -269,10 +274,13 @@ async function refundsWaiting() {
     const o = shop[r.orderNumber] || {}, at = ms(r.qcCompletedAt), owe = Math.round((+r.total?.amount || 0) * 100) / 100;
     const ret = (o.returns?.nodes || []).find(x => x.name === r.name) || (o.returns?.nodes || [])[0];
     const back = (ret?.returnLineItems?.nodes || []).map(x => ({ name: x.fulfillmentLineItem?.lineItem?.name || "Item", qty: x.quantity || 1 }));
-    const bought = (o.lineItems?.nodes || []).filter(l => !PROTECT.test(l.name)).reduce((t, l) => t + (l.quantity || 0), 0);
+    const goods = (o.lineItems?.nodes || []).filter(l => !PROTECT.test(l.name));
+    const bought = goods.reduce((t, l) => t + (l.quantity || 0), 0);
     const backQty = back.reduce((t, x) => t + x.qty, 0);
     const refunded = +o.totalRefundedSet?.shopMoney?.amount || 0, e = ella[r.name] || {};
-    const partial = bought > 0 && backQty > 0 && backQty < bought;
+    // Partial: fewer items came back than were bought; without return lines, the refund is clearly less than the order's goods.
+    const goodsValue = goods.reduce((t, l) => t + (l.quantity || 0) * (+l.originalUnitPriceSet?.shopMoney?.amount || 0), 0);
+    const partial = backQty > 0 ? backQty < bought : bought > 1 && goodsValue > 0 && owe < goodsValue * 0.8;
     const offer = e.status === "sent" ? `Size email sent ${new Date(e.sentAt).toISOString().slice(5, 10)}` : e.sarahAt ? `No size email (${e.autoSkipped || "skipped"})` : e.status === "draft" ? "Size email drafted, not sent" : "No size email";
     const verdict = refunded >= owe * 0.95 && owe > 0 ? "done" : refunded > 0 ? "partly" : "owed";
     return { order: r.orderNumber, ret: r.name, who: r.customer?.name || "", email: r.customer?.email || "", qcAt: at, days: at ? Math.floor((Date.now() - at) / 864e5) : 0,
@@ -280,7 +288,7 @@ async function refundsWaiting() {
       shopUrl: o.legacyResourceId && store ? `https://admin.shopify.com/store/${store}/orders/${o.legacyResourceId}` : "" };
   }).sort((a, b) => b.days - a.days);
   const owed = rows.filter(r => r.verdict !== "done");
-  return { rows, owed: owed.length, owedAmount: Math.round(owed.reduce((t, r) => t + r.amount - (r.verdict === "partly" ? r.refunded : 0), 0) * 100) / 100, at: Date.now() };
+  return { rows, noReturnLines: noRet, shopErr, owed: owed.length, owedAmount: Math.round(owed.reduce((t, r) => t + r.amount - (r.verdict === "partly" ? r.refunded : 0), 0) * 100) / 100, at: Date.now() };
 }
 
 // Training page (David, Nov 15): David's note teaches Ella for every future reply; on a question it also rewrites that draft now.
