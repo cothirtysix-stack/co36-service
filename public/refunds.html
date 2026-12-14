@@ -58,6 +58,8 @@ tr.done .ck{color:#16A34A}
 <div class="wrap"><div class="box">
   <div class="how"><b>How it works:</b> newest first (returns older than 48 days are hidden for now). Open the return, refund <b>only the items listed</b> (a <b>Partial</b> order means only some items came back, so don't refund the whole order), then tick the <b>Refunded</b> box and the row turns green. Ticked by mistake? Untick it. Green rows stay here until you refresh the page. Customers Ella is still asking about a swap are not on this list yet; they show up after 4 days with no answer.</div>
   <div class="sum"><span id="sum">Loading… (checks every return against Shopify, about 20 seconds)</span><span style="flex:1"></span><label><input type="checkbox" id="showall"> Show older orders too</label><button class="obtn" id="go">Refresh</button></div>
+  <div id="xwrap" style="display:none;border-top:1px solid var(--line)"><div class="sum" style="color:#B45309">Approved by David: refund these (from tickets)</div><div class="scroll"><table><thead><tr><th>Ticket</th><th>Order</th><th>Customer</th><th>Refund</th><th>Note</th><th></th></tr></thead><tbody id="xrows"></tbody></table></div></div>
+  <div class="sum" style="border-top:1px solid var(--line)">Returns back at the warehouse</div>
   <div class="scroll"><table><thead><tr><th>Waiting</th><th>Order</th><th>Customer</th><th>Refund these items</th><th>Full / partial</th><th style="text-align:right">Amount</th><th>Return</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
 </div></div>
 <script src="/shim.js"></script>
@@ -104,6 +106,25 @@ document.addEventListener("change", async e => {
     render(); toast(on ? "Marked refunded" : "Unchecked: back on the list");
   } catch (err) { toast(err.text || err.message); b.checked = !on; b.disabled = false; }
 });
+// Dec 14: refunds David approved from tickets (not returns), kept in svc_refund_extra.
+let extra = [];
+async function loadExtra() {
+  try { const r = await api.post("db", { op: "poll", cursors: { svc_refund_extra: 0 } }); extra = (r.rows || []).filter(x => !x.deleted).map(x => ({ id: x.id, ...x.data })); } catch (_) { extra = []; }
+  renderExtra();
+}
+function renderExtra() {
+  const w = document.getElementById("xwrap"); w.style.display = extra.length ? "" : "none";
+  extra.sort((a, b) => (!!a.doneAt - !!b.doneAt) || String(a.ticket).localeCompare(String(b.ticket)));
+  document.getElementById("xrows").innerHTML = extra.map(x => `<tr class="${x.doneAt ? "done" : ""}"><td>${esc(x.ticket)}</td><td>${esc(x.order)}</td><td>${esc(x.customer || "")}</td><td style="font-weight:800">${esc(x.amount || "")}</td><td><small style="margin:0">${esc(x.note || "")}</small></td>
+    <td><label class="ck"><input type="checkbox" data-xtick="${esc(x.id)}" ${x.doneAt ? "checked" : ""}> ${x.doneAt ? "Refunded" : "Refunded?"}</label></td></tr>`).join("");
+}
+document.addEventListener("change", async e => {
+  const b = e.target.closest("input[data-xtick]"); if (!b) return;
+  const on = b.checked, x = extra.find(y => y.id === b.dataset.xtick); b.disabled = true;
+  try { await api.post("db", { op: "update", coll: "svc_refund_extra", id: x.id, data: { doneAt: on ? Date.now() : null } }); x.doneAt = on ? Date.now() : null; renderExtra(); toast(on ? "Marked refunded" : "Unchecked"); }
+  catch (err) { toast(err.text || err.message); b.checked = !on; b.disabled = false; }
+});
+loadExtra();
 load();
 })();
 </script>
