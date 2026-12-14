@@ -62,6 +62,7 @@ label{font:500 12px Inter;color:var(--muted)}
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const toast = t => { document.querySelectorAll(".toast").forEach(x => x.remove()); const d = document.createElement("div"); d.className = "toast"; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); };
 const money = n => "$" + (+n || 0).toFixed(2);
+const api = await window.claude.use("api");
 let data = null;
 function render() {
   if (!data) return;
