@@ -4,7 +4,7 @@ import { wrap, putDoc, getDoc, db, init } from "../lib/server.js";
 import { shopify, need } from "../lib/shopify.js";
 import { recordDay } from "../lib/warehouseDays.js";
 import { bulkQuery, parseBulk, classify, eventsQuery, classifyMoving } from "../lib/fix.js";
-import { draftFor, loadTicket, isOp } from "../lib/ella.js";
+import { draftFor, loadTicket, isOp, isNoise, isAutoEmail } from "../lib/ella.js";
 import { createExchange } from "../lib/portal.js";
 import { swapRescueDraft } from "../lib/swaps.js";
 import { draftQuestion } from "../lib/questions.js";
@@ -307,6 +307,33 @@ async function returnsAsk({ q }, who) {
   const r = await fetch("https://returns-api.richpanel.com/graphql", { method: "POST", headers: { "content-type": "application/json", "x-api-key": need("RICHPANEL_RETURNS_API_KEY") }, body: JSON.stringify({ query: q }) });
   return { status: r.status, body: (await r.text()).slice(0, 1500) };
 }
+// Catch-up (David, Dec 14: "go back and catch up and clean up on everything… even if someone from the team spoke to them").
+// Every return/exchange conversation of the last 50 days that isn't settled: re-read the real Richpanel thread.
+// - our side (Ella or a teammate) spoke last → it was answered: take it off "Just asked".
+// - the customer spoke last on email → Ella rewrites with the whole thread (the minute job redrafts "error" rows, then the
+//   normal send checks apply: clean replies go out, real problems go to the team).
+// dry: count only, change nothing.
+async function catchUp({ dry = true, after = "" }, who) {
+  if (who?.role === "member") fail("David only");
+  await init();
+  const rows = await db()`select id, data from hub.docs where coll = 'svc_returns' and not deleted and id like 'n%' and id > ${String(after)}
+    and data->>'intent' in ('return', 'exchange') and coalesce((data->>'receivedAt')::bigint, 0) > ${Date.now() - 50 * 864e5}
+    and (data->>'status' <> 'sent' or data->>'sarahAt' is not null) and data->>'catchUpAt' is null and data->>'exchangeMade' is null
+    order by id limit 20`;
+  const out = { answered: 0, redraft: 0, notEmail: 0, missing: 0, last: rows.length ? rows[rows.length - 1].id : null, done: rows.length < 20 };
+  for (const { id, data: r } of rows) {
+    const t = r.number ? await loadTicket(r.number).catch(() => null) : null;
+    if (!t) { out.missing++; if (!dry) await putDoc("svc_returns", id, { catchUpAt: Date.now(), catchUp: "conversation not found" }, true); continue; }
+    const real = (t.comments || []).filter(c => !isNoise(c) && !isAutoEmail(c)), last = real[real.length - 1];
+    const ch = String(t.via?.channel || t.channel || t.source || r.channel || "");
+    if (!last || isOp(last)) { out.answered++; if (!dry) await putDoc("svc_returns", id, { catchUpAt: Date.now(), catchUp: "answered", sarahAt: r.sarahAt || Date.now(), autoSkipped: r.autoSkipped || "answered (catch-up check)" }, true); }
+    else if (!/email|gmail/i.test(ch) || /comment|facebook|instagram|social|messenger|dm/i.test(ch)) { out.notEmail++; if (!dry) await putDoc("svc_returns", id, { catchUpAt: Date.now(), catchUp: "not email" }, true); }
+    else { out.redraft++; if (!dry) await putDoc("svc_returns", id, { catchUpAt: Date.now(), catchUp: "redraft", status: "error", error: "catch-up: customer still waiting, rewrite with the whole thread",
+      sarahAt: null, answeredBy: null, autoSkipped: null, handedAt: null, retry2At: null, retryNotBefore: null, loadFails: 0, flags: [], exchangeTriedAt: null, exchangeError: null, redo5: null, releasedAt: null, lastAt: Date.now() }, true); }
+    await new Promise(z => setTimeout(z, 250)); // gentle on Richpanel
+  }
+  return out;
+}
 async function refundTick({ ret }, who) {
   if (!ret) fail("Missing return");
   await putDoc("svc_refunds", String(ret).slice(0, 80), { doneAt: Date.now(), by: who?.email || "" }); return { ok: true };
@@ -345,7 +372,7 @@ async function askAnswer({ id, note }, who) {
   return { ok: true, followUp: await followUp(String(id), note, who?.email) };
 }
 
-const OPS = { scanStart, scanCheck, reply, giftCard, reship, redraft, returnsSchema, returnsList, customers, vips, vipDraft, refundsCsv, refundsWaiting, refundTick, returnsAsk, swapRescueDraft, swapRescueSend, teach, askAnswer };
+const OPS = { scanStart, scanCheck, reply, giftCard, reship, redraft, returnsSchema, returnsList, customers, vips, vipDraft, refundsCsv, refundsWaiting, refundTick, returnsAsk, catchUp, swapRescueDraft, swapRescueSend, teach, askAnswer };
 export default wrap(async (req, res, who) => {
   const { op, ...args } = req.body || {};
   if (!OPS[op]) return res.status(400).json({ error: "Unknown action" });
