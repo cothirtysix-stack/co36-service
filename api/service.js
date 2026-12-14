@@ -253,14 +253,14 @@ async function refundsWaiting() {
   const ms = v => (typeof v === "number" ? v : Date.parse(v) || +v || 0);
   const todo = all.filter(r => r.outcome === "REFUND" && r.qcCompletedAt);
   const shop = {}; let noRet = false, shopErr = "";
-  for (let i = 0; i < todo.length; i += 25) {
-    const q = todo.slice(i, i + 25).map(r => `name:${String(r.orderNumber).replace(/\D/g, "")}`).join(" OR ");
-    const base = `name legacyResourceId totalPriceSet { shopMoney { amount } } totalRefundedSet { shopMoney { amount } } lineItems(first: 30) { nodes { name quantity originalUnitPriceSet { shopMoney { amount } } } }`;
-    const withRet = `returns(first: 5) { nodes { name returnLineItems(first: 20) { nodes { quantity ... on ReturnLineItem { fulfillmentLineItem { lineItem { name } } } } } } }`;
-    let j = noRet ? null : await shopify(`query($q:String){ orders(first: 50, query: $q){ nodes { ${base} ${withRet} } } }`, { q });
+  for (let i = 0; i < todo.length; i += 10) { // small batches: 25 orders x 30 lines went over Shopify's query cost limit
+    const q = todo.slice(i, i + 10).map(r => `name:${String(r.orderNumber).replace(/\D/g, "")}`).join(" OR ");
+    const base = `name legacyResourceId totalPriceSet { shopMoney { amount } } totalRefundedSet { shopMoney { amount } } lineItems(first: 15) { nodes { name quantity originalUnitPriceSet { shopMoney { amount } } } }`;
+    const withRet = `returns(first: 5) { nodes { name returnLineItems(first: 10) { nodes { quantity ... on ReturnLineItem { fulfillmentLineItem { lineItem { name } } } } } } }`;
+    let j = noRet ? null : await shopify(`query($q:String){ orders(first: 12, query: $q){ nodes { ${base} ${withRet} } } }`, { q });
     if (!j?.data?.orders) { // the hub's Shopify key may not be allowed to read returns: still get refunds + items
       if (j?.errors) { noRet = true; shopErr = JSON.stringify(j.errors).slice(0, 200); }
-      j = await shopify(`query($q:String){ orders(first: 50, query: $q){ nodes { ${base} } } }`, { q });
+      j = await shopify(`query($q:String){ orders(first: 12, query: $q){ nodes { ${base} } } }`, { q });
       if (j.errors && !j.data?.orders) shopErr = JSON.stringify(j.errors).slice(0, 200);
     }
     (j.data?.orders?.nodes || []).forEach(o => { shop[o.name] = o; });
