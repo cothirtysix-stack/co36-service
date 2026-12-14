@@ -335,6 +335,13 @@ async function catchUp({ dry = true, after = "" }, who) {
   }
   return out;
 }
+// Dec 14 (David): draft the "next size instead?" ask for scanned returns on the refund list that never got one. Held (flag
+// backfill_hold) until David says send.
+async function afterQcBackfill({ names = [] }, who) {
+  if (who?.role === "member") fail("David only");
+  const { pollAfterQc } = await import("../lib/afterqc.js");
+  return pollAfterQc({ names: names.map(String).slice(0, 400), max: 3 });
+}
 async function refundTick({ ret }, who) {
   if (!ret) fail("Missing return");
   // Dec 14 (David): a checkbox, not a one-way button; unticking undoes a mistaken click.
@@ -375,7 +382,7 @@ async function askAnswer({ id, note }, who) {
   return { ok: true, followUp: await followUp(String(id), note, who?.email) };
 }
 
-const OPS = { scanStart, scanCheck, reply, giftCard, reship, redraft, returnsSchema, returnsList, customers, vips, vipDraft, refundsCsv, refundsWaiting, refundTick, returnsAsk, catchUp, swapRescueDraft, swapRescueSend, teach, askAnswer };
+const OPS = { scanStart, scanCheck, reply, giftCard, reship, redraft, returnsSchema, returnsList, customers, vips, vipDraft, refundsCsv, refundsWaiting, refundTick, returnsAsk, catchUp, afterQcBackfill, swapRescueDraft, swapRescueSend, teach, askAnswer };
 export default wrap(async (req, res, who) => {
   const { op, ...args } = req.body || {};
   if (!OPS[op]) return res.status(400).json({ error: "Unknown action" });
