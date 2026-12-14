@@ -72,8 +72,10 @@ function render() {
   if (!data) return;
   const all = document.getElementById("showall").checked;
   const todo = data.rows.filter(r => r.verdict === "owed" || r.verdict === "partly" || r.ticked || (all && r.verdict === "unchecked"));
+  const num = o => +String(o || "").replace(/\D/g, "") || 0;
+  todo.sort((a, b) => (a.qcAt || 9e15) - (b.qcAt || 9e15) || num(a.order) - num(b.order)); // oldest scan first, then order number
   const old = todo.filter(r => r.days >= 3).length;
-  document.getElementById("sum").innerHTML = `<b>${data.owed}</b> to refund · <b>${money(data.owedAmount)}</b> · <span style="color:#DC2626">${old} waiting 3+ days</span>${data.asking ? ` · <span style="color:var(--muted)">${data.asking} Ella still asking</span>` : ""}`;
+  document.getElementById("sum").innerHTML = `<b>${data.owed}</b> to refund · <b>${money(data.owedAmount)}</b> · <span style="color:#DC2626">${todo.filter(r => r.days >= 3 && !r.ticked && (r.verdict === "owed" || r.verdict === "partly")).length} waiting 3+ days</span>${data.asking ? ` · <span style="color:var(--muted)">${data.asking} Ella still asking</span>` : ""}`;
   document.getElementById("rows").innerHTML = todo.map(r => `<tr class="${r.ticked ? "done" : r.days >= 3 ? "old" : ""}">
     <td>${r.days === 0 ? "today" : r.days + (r.days === 1 ? " day" : " days")}</td>
     <td>${r.shopUrl ? `<a href="${esc(r.shopUrl)}" target="_blank" rel="noopener">${esc(r.order)}</a>` : esc(r.order)}<small>${esc(r.ret)}</small></td>
