@@ -246,7 +246,14 @@ export default async function handler(req, res) {
   }
   }
   // Then the rest, each only if there's time.
-  const step = async (ms, fn) => { if (left() > ms) await fn().catch(() => {}); };
+  // Timing trail (Dec 15): how long each step took and which were skipped for lack of time (health?meta=cronSteps). Diagnostic only.
+  const trail = [{ s: "send", sec: Math.round((Date.now() - t0) / 1000) }]; let stepNo = 0;
+  const step = async (ms, fn) => {
+    const s = ++stepNo, a = Date.now(), ran = left() > ms; let err = null;
+    if (ran) await fn().catch(e => { err = String(e?.message || e).slice(0, 120); });
+    trail.push({ s, ran, sec: Math.round((Date.now() - a) / 1000), ...(err ? { err } : {}) });
+    if (ran) await putDoc("svc_meta", "cronSteps", { at: Date.now(), t0, trail }).catch(() => {});
+  };
   if (live) await step(12000, () => sendQuestions(off));
   await step(15000, () => recheckHappy()); // Nov 10: re-read the "happy" list with the stricter rule before anyone is asked for a review
   await step(8000, () => watchdog()); // every 10 min: emails Michelle + David if Ella is broken
