@@ -191,6 +191,19 @@ export default async function handler(req, res) {
         held.push(id); continue;
       }
     }
+    // ONE-OFFER LOCK (Dec 15, Doug #167024: asked for a label 5 times, Ella offered a swap 3 times): once CO36 offered a swap
+    // or sent the return link earlier in this thread, a new reply may not offer a swap again. It goes back to Ella to send the
+    // return steps with a sincere apology. Exchanges the customer already chose (r.exchange) pass.
+    if (r.intent !== "after_qc" && !r.exchange && !/return\.richpanel\.com|\{\{LABEL_LINK\}\}/i.test(r.draft || "")
+      && /would you be willing|size (up|down)|try (a|the) (size|different|new|next)|run big or small|ran big or small|just reply yes|reply with the size/i.test(r.draft || "")) {
+      const before = real.some(c => isOp(c) && /return\.richpanel\.com|size up|size down|would you be willing|just reply yes|run big or small|try a (size|different|new)/i.test(String(c.plain_body || c.body || "")));
+      if (before) {
+        const hits = (+r.oneOfferHits || 0) + 1;
+        await putDoc("svc_returns", id, hits <= 2 ? { status: "error", error: "one-offer lock: swap offered again", oneOfferAt: Date.now(), oneOfferHits: hits, retry2At: null, handedAt: null }
+          : { oneOfferAt: Date.now(), oneOfferHits: hits, flags: [...new Set([...(r.flags || []), "needs_human"])] }, true);
+        held.push(id); continue;
+      }
+    }
     // EXCHANGE LOCK (David, Dec 7): when the customer wants an exchange, Ella sets it up herself and sends the label —
     // never the self-serve portal link. If the size/color isn't clear yet, she asks for it instead.
     if (!r.exchange && (r.intent === "exchange" || r.saveClaimAt) && /return\.richpanel\.com/i.test(r.draft || "")) {
@@ -313,6 +326,7 @@ export default async function handler(req, res) {
     if (!t) { const f = (+r.loadFails || 0) + 1; if (r.number && f <= 3) await putDoc("svc_returns", id, { retry2At: null, loadFails: f, retryNotBefore: Date.now() + 20 * 60e3 }, true); continue; }
     const comments = (t.comments || []).filter(c => !isNoise(c)), cust = comments.filter(c => !isOp(c)).pop();
     const lockNote = /exchange lock/.test(String(r.error || "")) ? "The customer wants an EXCHANGE. Do NOT send the return portal link or tell them to do it themselves. If you know exactly which size/color they want, fill in the exchange so we set it up for them and include {{LABEL_LINK}} for their prepaid label. If the size or color isn't clear, ask them which one (no link)."
+      : /one-offer lock/.test(String(r.error || "")) ? "A swap was ALREADY offered (or the return link already sent) earlier in this thread. Do NOT offer a swap or ask about sizes again. Apologize sincerely for the wait and give the return steps now: https://cothirtysix.return.richpanel.com/ (order number + email, choose Return, prepaid label is emailed). If they say the page didn't work, say our team will email the label directly."
       : /swap-first lock/.test(String(r.error || "")) ? "Your last draft put the return link in before offering a swap. Rewrite it: apologize sincerely if they have asked before, then ONLY the swap offer (\"Would you be willing to try a size up? I'll take care of all the logistics.\"). NO return link, NO label, NO return steps in this reply." : "";
     await draftFor(id, { who: r.customer, mail: r.email, subject: r.subject, message: String(cust?.plain_body || cust?.body || r.message || ""), comments, tries: 1, note: lockNote });
     // Out of Claude credit (Nov 5: monthly spend limit hit): keep it in line so it's written as soon as the limit is raised.
