@@ -6,7 +6,7 @@ import { db, init, getDoc, putDoc } from "../lib/server.js";
 import { recordTicket, draftTopic } from "../lib/topics.js";
 import { findTrends } from "../lib/trends.js";
 import { colorVotes } from "../lib/colorvotes.js";
-import { verifySaves, resetSaves1123 } from "../lib/saves.js";
+import { verifySaves, resetSaves1123, creditOfferSaves } from "../lib/saves.js";
 import { catalog } from "../lib/questions.js";
 
 async function ticket(n) {
@@ -132,6 +132,7 @@ export default async function handler(req, res) {
   // Saves: only real exchanges count (Nov 23). One-time reset of the old word-based saves, then a check every loading minute.
   if (!(await getDoc("svc_meta", "resetSaves1123b"))) { await resetSaves1123(); await putDoc("svc_meta", "resetSaves1123b", { at: Date.now() }); }
   if (!draftMinute) out.saves = await verifySaves(10).catch(e => String(e.message || e).slice(0, 100));
+  out.offerSaves = await creditOfferSaves().catch(e => String(e.message || e).slice(0, 100));
   // 1) Backfill, 4 at a time.
   let m = await getDoc("svc_meta", "topicsBackfill");
   // ver 2 (Nov 20): "Other" split into more reasons, so the 30 days are read again from the newest.
