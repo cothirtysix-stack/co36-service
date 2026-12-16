@@ -262,7 +262,6 @@ export default async function handler(req, res) {
   // (Shadow-mode "ELLA'S DRAFT" notes are off: clean drafts are sent, held ones get the single FOR MICHELLE note.)
   await step(15000, () => notifyRefunds(off || {}));
   await step(45000, () => swapGuard()); // Dec 14: said yes to a swap 24h ago, no exchange order yet → Ella drafts the follow-up
-  await step(25000, async () => { const qc = await pollAfterQc(); if (qc.made) await putDoc("svc_meta", "afterqc", { ...qc, at: Date.now() }, true); });
   if (live) await step(25000, async () => {
   // Repair (Oct 27): Sarah's private hand-off notes were mistaken for replies, so some drafts were marked "Sarah answered".
   // Re-check those against the real thread: if the customer is still the last to speak, put them back in line.
@@ -376,6 +375,8 @@ export default async function handler(req, res) {
     await putDoc("svc_returns", id, { lastAt: Date.now() - 6e5 }, true); // already waited long enough: send on the next pass if clean
   }
   });
+  // Dec 15: after the rewrites, not before. This step took ~20s every minute, so no rewrite ever had the 30s it needs (30 sat up to 83h).
+  await step(25000, async () => { const qc = await pollAfterQc(); if (qc.made) await putDoc("svc_meta", "afterqc", { ...qc, at: Date.now() }, true); });
   // Redo (Oct 29): replies held in the last 2 days get one fresh draft under the fixed rules (calm VIPs, normal refund
   // returns). If the new draft is a normal answer it's released and sent; real problems stay with Michelle.
   if (false) await step(25000, async () => { // paused Oct 30 2:50am: released non-return tickets
