@@ -184,7 +184,10 @@ export default async function handler(req, res) {
     // to rewrite as the swap offer. Exchanges the customer said yes to (r.exchange) are allowed through.
     if (r.intent !== "after_qc" && !r.exchange && /return\.richpanel\.com|\{\{LABEL_LINK\}\}/i.test(r.draft || "")) {
       const offered = real.some(c => isOp(c) && /size up|size down|try a (different|new)|would you be willing|swap|exchange|logistics/i.test(String(c.plain_body || c.body || "")));
-      if (!offered) {
+      // 2ND REQUEST = LABEL NOW (David, Dec 18: Vincent #179345 / Celso #128975 asked twice, Ella asked a question again and no label went out):
+      // if the customer has written 2+ times in this thread, or says it's a repeat ask, the link may go out without an offer first.
+      const custMsgs = real.filter(c => !isOp(c)), repeatAsk = custMsgs.length >= 2 || custMsgs.some(c => /second time|2nd time|third time|3rd time|again|still (haven'?t|have not|waiting|no)|never (got|received)|didn.?t (get|receive)|did not (get|receive)|asked (before|twice|already)|follow(ed)?[- ]?up/i.test(String(c.plain_body || c.body || "")));
+      if (!offered && !repeatAsk) {
         const hits = (+r.swapLockHits || 0) + 1; // rewrite up to twice; after that a person writes it (never silently stuck)
         await putDoc("svc_returns", id, hits <= 2 ? { status: "error", error: "swap-first lock: link before offer", swapLockAt: Date.now(), swapLockHits: hits, retry2At: null, handedAt: null }
           : { swapLockAt: Date.now(), swapLockHits: hits, flags: [...new Set([...(r.flags || []), "needs_human"])] }, true);
