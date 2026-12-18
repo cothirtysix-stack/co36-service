@@ -355,7 +355,7 @@ const db = await window.claude.use("db"), api = await window.claude.use("api"), 
 let me = ""; try { me = await (await window.claude.use("user")).email(); } catch (_) {}
 
 // ---------- state ----------
-let range = "today", lane = "all", chip = "all";
+let range = localStorage.getItem("co36_ret_range") || "week", lane = "all", chip = "all"; // Dec 18 (David): "Today" at 2am showed 0 saved / 0 resolved — default to the week, remember the choice
 let rets = [], exps = [];
 let rp = [], rpCount = null, rpErr = "", rpLoading = false, rpNote = "", loadToken = 0;
 let sel = null; const edits = {};
@@ -500,7 +500,7 @@ function seg(el, opts, cur, pick) {
 }
 function render() {
   cards.clear();
-  seg($("ranges"), RANGES, range, k => { if (k !== range) { range = k; render(); } });
+  seg($("ranges"), RANGES, range, k => { if (k !== range) { range = k; try { localStorage.setItem("co36_ret_range", k); } catch (e) {} render(); } });
   seg($("lanes"), [["all", "All"], ["exchange", "Exchanges"], ["return", "Returns"]], lane, k => { lane = k; render(); });
   document.querySelectorAll(".rl").forEach(e => e.textContent = RLABEL[range]);
   $("lane-ex").classList.toggle("on", lane === "exchange"); $("lane-rt").classList.toggle("on", lane === "return");
